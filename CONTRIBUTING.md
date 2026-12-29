@@ -11,6 +11,7 @@ loses a guarantee, so the bar is "prove it", not "looks right".
 python scripts/fatura.py --selftest
 python scripts/garantia.py --selftest
 python scripts/planilha.py --selftest
+python scripts/recibos.py --selftest
 python scripts/offline_audit.py --selftest && python scripts/offline_audit.py
 python scripts/sweep.py
 ```

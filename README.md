@@ -17,14 +17,14 @@
 </p>
 
 <h3 align="center">
-  Fotografa o talão.<br>
+  Lê o QR do talão.<br>
   Fica estruturado, validado, avisado.<br>
   Nada sai da tua máquina.
 </h3>
 
 <p align="center">
-  <b>Offline receipt capture, validation and guarantee tracking for Portugal.</b><br>
-  Decodes the mandatory QR code · reconciles against the tax authority's own<br>
+  <b>Offline receipt validation and guarantee tracking for Portugal.</b><br>
+  Parses the text of the mandatory QR code · reconciles against the tax authority's own<br>
   worked examples · tells you when your guarantee actually runs out.<br>
   <sub><a href="README.pt.md">🇵🇹 Ler em português</a></sub>
 </p>
@@ -72,8 +72,8 @@ else's server.
 
 Since **Portaria n.º 195/2020** every Portuguese invoice carries a QR code with the fields
 as *structured data* — NIFs, date, document number, ATCUD, the full IVA breakdown, totals.
-Decoding it is local, instant, and **cannot hallucinate**. OCR is the fallback for
-pre-2022 and faded receipts, never the primary path.
+Parsing that text is local, instant, and **cannot hallucinate**. There is no OCR: pre-2022
+and faded receipts are not supported.
 
 ## The two things it refuses to do
 
@@ -94,13 +94,15 @@ different risk, so the skill stops rather than producing confidently wrong numbe
   <img src="docs/images/garantia.svg" alt="two guarantee dates" width=88%>
 </p>
 
-Verified against the consolidated text of **DL 84/2021**, because "two years" is the common
-answer and it is **wrong for Portugal**:
+Verified against the Diário da República text of **DL 84/2021** — the original act, still
+in force, with no amendment recorded when it was captured
+([`assets/law/dl-84-2021.md`](assets/law/dl-84-2021.md)). "Two years" is the common answer
+and it is **wrong for Portugal**:
 
 | Kind | Liability | Presumption | Article |
 |---|---|---|---|
 | Bem móvel novo | **3 years** | 2 years | 12.º n.º 1 · 13.º n.º 1 |
-| Bem móvel usado | 3 years, reducible to **18 months** by express agreement | 2 years; **1 year** if cut to 18 months | 12.º n.º 3 · 13.º n.º 3 |
+| Bem móvel usado | 3 years, reducible to **18 months** by agreement between the parties | 2 years; **1 year** if cut to 18 months | 12.º n.º 3 · 13.º n.º 3 |
 | Recondicionado | 3 years, disclosure mandatory on the invoice | 2 years | 12.º |
 | Bem imóvel | 10 yrs structural / 5 yrs other | **the whole period** | 23.º n.os 1 and 4 |
 | **Serviço comum** | **outside DL 84/2021 entirely** | — | 1.º |
@@ -109,8 +111,19 @@ In years 1–2 the **seller** must prove the defect wasn't there at delivery. Fr
 still have rights but **you** carry the burden of proof — same receipt, materially weaker
 position. That gap is why the calendar emits **two** events per purchase, not one.
 
-There is **no deadline to report a defect** (the DL removed it — preamble; art. 12.º n.º 5 only asks for a provable means) — but once you
-report it, rights lapse **2 years later** (art. 17.º n.º 1).
+Within the guarantee period there is **no deadline to report a defect** (the DL removed it
+— preamble; art. 12.º n.º 5 only asks for a provable means) — but once you report it,
+rights in **movable goods** lapse **2 years later** (art. 17.º n.º 1), suspended while the
+good is with the seller for repair or replacement and during an out-of-court resolution
+attempt (art. 17.º n.º 2). For a **bem imóvel** it is **3 years** (art. 25.º n.º 1),
+suspended from the report until the repair or replacement is finished and during an
+out-of-court resolution attempt (art. 25.º n.º 2).
+
+**No date here includes a suspension, so a guarantee can end later than shown.** The period
+is suspended from the report of the defect until the seller restores conformity (art. 12.º
+n.º 4; for a bem imóvel, from the report and while you are deprived of its use, art. 23.º
+n.º 3). **Goods with digital elements** follow their own rule (art. 12.º n.º 2), which this
+tool warns about and does not compute.
 
 **Pending: the EU right to repair.** Directive (EU) 2024/1799 inserts a n.º 2-A into
 article 10 of Directive (EU) 2019/771: when the goods are brought back into conformity by
@@ -129,15 +142,36 @@ git clone https://github.com/yeer0s/recibosegarantia.git
 cp -r recibosegarantia ~/.claude/skills/recibos-e-garantia
 ```
 
+## Run it
+
+The scripts take the QR **text**, not a photo: read the code with any QR reader and save
+the text (it starts with `A:`) to a UTF-8 file.
+
+```bash
+# decode + validate -> sheets and JSON; no guarantee date until you say what was bought
+python scripts/recibos.py --year 2026 --payload-file scratch/talao.txt --out scratch/saida
+
+# read the seven prerequisites of a guarantee claim
+python scripts/recibos.py --prerequisites
+
+# you say what it was and when it arrived, and accept the prerequisites
+python scripts/recibos.py --year 2026 --payload-file scratch/talao.txt --out scratch/saida-portatil \
+    --kind bem_movel_novo --delivery 2026-02-20 --ack-prerequisites
+```
+
+Without `--delivery` the invoice date is used and every date is marked **estimated**. Every
+option and every `--kind` is in [SKILL.md](SKILL.md#running-it).
+
 ## Verify every claim yourself, in 30 seconds
 
 ```bash
 cd recibosegarantia
-python scripts/fatura.py --selftest        # AT worked examples + 22 adversarial cases
+python scripts/fatura.py --selftest        # AT worked examples + 28 adversarial cases
 python scripts/garantia.py --selftest      # DL 84/2021 periods + RFC 5545 iCal
-python scripts/planilha.py --selftest      # three sheets, CSV fallback
+python scripts/planilha.py --selftest      # three sheets, CSV fallback, no formulas
+python scripts/recibos.py --selftest       # the whole pipeline, in a temporary folder
 python scripts/offline_audit.py --selftest # prove the privacy audit can fail
-python scripts/sweep.py                    # 61 checks
+python scripts/sweep.py                    # 62 checks
 ```
 
 All exit `0`. Try it with your Wi-Fi off.
@@ -181,8 +215,11 @@ when it is IVA **plus** stamp duty.
 | `GARANTIAS` | goods only, both milestone dates, legal basis, warnings |
 | `REVISAO` | everything flagged — so broken rows never hide among clean ones |
 
-Plus `garantias.ics` (RFC 5545, two events per purchase, 30-day lead, alarm attached) and a
-JSON sidecar that [Ao Cêntimo](https://github.com/yeer0s/AoCentimo) ingests directly.
+Plus `garantias.ics` (RFC 5545, two events per purchase, 30-day lead, alarm attached) and
+`recibos.local.json`, a JSON sidecar with every validated record, meant as input for
+[Ao Cêntimo](https://github.com/yeer0s/AoCentimo) (that importer is not tested from this
+repo). Nothing read from a receipt is ever written as a spreadsheet formula, and every one
+of these file names is git-ignored.
 
 ## ⚠️ Not tax or legal advice
 
@@ -223,8 +260,8 @@ In order of value:
 
 1. **A wrong number or a wrong citation** — a period, article or field semantic that
    contradicts the source it names. The most valuable thing you can send.
-2. **OCR for receipts without a QR code** — pre-2022 and faded thermal, currently
-   hand-entry only.
+2. **Reading images** — the QR code itself, and OCR for receipts without one (pre-2022 and
+   faded thermal). Neither is supported today.
 3. **Estado do documento `F`/`S`/`R`** — their deduction consequence is not established
    from a primary source, so they are flagged and never trusted. A citation would close it.
 4. **QR authenticity** — `Q`/`R` are parsed and never verified.

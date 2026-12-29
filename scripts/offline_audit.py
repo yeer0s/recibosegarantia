@@ -38,7 +38,7 @@ FORBIDDEN_MODULES = {
     "socket", "ssl", "http", "urllib", "urllib2", "urllib3", "requests", "httpx",
     "aiohttp", "ftplib", "smtplib", "poplib", "imaplib", "telnetlib", "xmlrpc",
     "subprocess", "multiprocessing", "ctypes", "webbrowser", "asyncio",
-    "socketserver", "wsgiref", "paramiko", "boto3",
+    "socketserver", "wsgiref", "paramiko", "boto3", "pty", "runpy",
 }
 
 # Builtins that execute text as code. `compile` is intentionally NOT here:
@@ -53,19 +53,59 @@ FORBIDDEN_CALLS = {"eval", "exec", "__import__"}
 # would ALSO evade the CI socket-blocking job, because it spawns a separate
 # process rather than opening a socket in this interpreter.
 FORBIDDEN_ATTRS = {
-    ("os", "system"), ("os", "popen"), ("os", "spawnl"), ("os", "spawnv"),
-    ("os", "spawnve"), ("os", "execl"), ("os", "execv"), ("os", "execve"),
-    ("os", "fork"), ("os", "posix_spawn"), ("os", "startfile"),
+    ("os", "system"), ("os", "popen"), ("os", "fork"), ("os", "forkpty"),
+    ("os", "startfile"),
     ("importlib", "import_module"), ("subprocess", "run"), ("subprocess", "Popen"),
-    ("shutil", "which"), ("platform", "popen"),
+    ("shutil", "which"), ("platform", "popen"), ("importlib", "__import__"),
+    ("builtins", "eval"), ("builtins", "exec"), ("builtins", "__import__"),
 }
 FORBIDDEN_MODULES_ATTR_ONLY = {"importlib"}
 
+# Modules whose MEMBERS are policed. A name bound to one of these — by
+# `import os as o`, or by `o = os` — is followed, so the member check does not
+# depend on the module being spelled "os" at the point of use.
+WATCHED_MODULES = {m for m, _ in FORBIDDEN_ATTRS}
+
+# The whole os.exec* / os.spawn* / os.posix_spawn* families. No legitimate os
+# member starts this way.
+OS_PROCESS_PREFIXES = ("exec", "spawn", "posix_spawn")
+
+
+def _forbidden_member(module, attr):
+    if (module, attr) in FORBIDDEN_ATTRS:
+        return True
+    return module == "os" and attr.startswith(OS_PROCESS_PREFIXES)
+
 
 class Auditor(ast.NodeVisitor):
+    """An enumeration, not a sandbox. selftest() lists what it is known to catch."""
+
     def __init__(self, path):
         self.path = path
         self.findings = []
+        # local name -> watched module. Seeded with the modules' own names so
+        # `os.system(...)` is caught even where no import of os is in sight.
+        self.aliases = dict((m, m) for m in WATCHED_MODULES)
+
+    def collect_aliases(self, tree):
+        """Find every name that stands for a watched module, before visiting.
+        Repeats until nothing new turns up, bounded so it cannot spin."""
+        nodes = list(ast.walk(tree))
+        for _round in range(8):
+            before = len(self.aliases)
+            for node in nodes:
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if alias.asname and alias.name in WATCHED_MODULES:
+                            self.aliases[alias.asname] = alias.name
+                elif isinstance(node, ast.Assign):
+                    if isinstance(node.value, ast.Name) and node.value.id in self.aliases:
+                        for target in node.targets:
+                            if isinstance(target, ast.Name):
+                                self.aliases.setdefault(
+                                    target.id, self.aliases[node.value.id])
+            if len(self.aliases) == before:
+                break
 
     def _flag(self, node, what):
         self.findings.append((self.path, node.lineno, what))
@@ -81,20 +121,52 @@ class Auditor(ast.NodeVisitor):
 
     def visit_ImportFrom(self, node):
         root = (node.module or "").split(".")[0]
-        if root in FORBIDDEN_MODULES:
+        if root in FORBIDDEN_MODULES or root in FORBIDDEN_MODULES_ATTR_ONLY:
             self._flag(node, "imports from '%s'" % node.module)
+        elif node.module in WATCHED_MODULES:
+            # `from os import system` binds the member to a bare name, which no
+            # dotted-call check will ever see again.
+            for alias in node.names:
+                if alias.name == "*":
+                    self._flag(node, "star-imports from '%s' — hides which "
+                               "members are used" % node.module)
+                elif _forbidden_member(node.module, alias.name):
+                    self._flag(node, "imports %s.%s — shells out or imports by name"
+                               % (node.module, alias.name))
+        self.generic_visit(node)
+
+    def visit_Attribute(self, node):
+        # Any REFERENCE to a forbidden member, called on the spot or not:
+        # `f = os.system` is as much a shell-out as `os.system(...)`.
+        if isinstance(node.value, ast.Name):
+            module = self.aliases.get(node.value.id)
+            if module and _forbidden_member(module, node.attr):
+                self._flag(node, "uses %s.%s — shells out or imports by name"
+                           % (module, node.attr))
+        self.generic_visit(node)
+
+    def visit_Name(self, node):
+        if node.id == "__builtins__":
+            self._flag(node, "touches __builtins__ (a route to eval/exec/__import__)")
         self.generic_visit(node)
 
     def visit_Call(self, node):
         # A BARE name: eval(...). obj.eval() is somebody else's method.
         if isinstance(node.func, ast.Name) and node.func.id in FORBIDDEN_CALLS:
             self._flag(node, "calls builtin %s()" % node.func.id)
-        # A dotted call: os.system(...), importlib.import_module(...).
-        if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
-            pair = (node.func.value.id, node.func.attr)
-            if pair in FORBIDDEN_ATTRS:
-                self._flag(node, "calls %s.%s() — shells out or imports by name"
-                           % pair)
+        # getattr(os, "system") reaches a member without a dotted reference.
+        if isinstance(node.func, ast.Name) and node.func.id == "getattr" \
+                and len(node.args) >= 2:
+            target, name = node.args[0], node.args[1]
+            module = self.aliases.get(target.id) if isinstance(target, ast.Name) else None
+            if isinstance(name, ast.Constant) and isinstance(name.value, str):
+                if name.value in FORBIDDEN_CALLS or \
+                        (module and _forbidden_member(module, name.value)):
+                    self._flag(node, "getattr(..., %r) — reaches a forbidden "
+                               "member by name" % name.value)
+            elif module:
+                self._flag(node, "getattr(%s, <computed name>) — the member "
+                           "cannot be audited" % module)
         self.generic_visit(node)
 
 
@@ -110,6 +182,7 @@ def audit(directory):
             with open(path, encoding="utf-8") as fh:
                 tree = ast.parse(fh.read(), filename=path)
             a = Auditor(os.path.relpath(path, os.path.dirname(directory)))
+            a.collect_aliases(tree)
             a.visit(tree)
             findings.extend(a.findings)
     return findings
@@ -129,6 +202,20 @@ def selftest():
         ("import os\nos.popen('nc h 443')", "os.popen shell-out"),
         ("import importlib\nimportlib.import_module('socket')", "importlib by name"),
         ("import os\nos.execv('/bin/sh', [])", "os.execv"),
+        # Each of these returned ZERO findings before v1.0.3.
+        ("from os import system\nsystem('id')", "from os import system"),
+        ("import os as o\no.system('id')", "aliased os"),
+        ("import os\nf = os.system\nf('id')", "member taken, called later"),
+        ("import os\ngetattr(os, 'system')('id')", "getattr by name"),
+        ("import os\nos.execvp('sh', ['sh'])", "os.execvp (exec* family)"),
+        ("import os\nos.spawnlp(0, 'sh', 'sh')", "os.spawnlp (spawn* family)"),
+        ("import os\nx = os\nx.popen('id')", "os under another name"),
+        ("import os\ngetattr(os, 'sys' + 'tem')('id')", "getattr, computed name"),
+        ("from importlib import import_module\nimport_module('socket')",
+         "from importlib import"),
+        ("import builtins\nbuiltins.eval('1')", "builtins.eval"),
+        ("__builtins__.eval('1')", "__builtins__"),
+        ("from os import *", "star import from os"),
     ]
     benign = [
         ("import re\nR = re.compile('x')", "re.compile must NOT trip it"),
@@ -136,6 +223,10 @@ def selftest():
         ("import json, hashlib, decimal", "stdlib offline modules are fine"),
         ("import os\np = os.path.join('a','b')", "os.path must NOT trip it"),
         ("import os\nos.walk('.')", "os.walk must NOT trip it"),
+        ("import os as o\np = o.path.join('a', 'b')", "aliased os.path is fine"),
+        ("from os import path, makedirs", "from os import path is fine"),
+        ("class C:\n    x = 1\nv = getattr(C, 'x', None)", "plain getattr is fine"),
+        ("import sys\nsys.modules['openpyxl'] = None", "sys.modules is fine"),
     ]
     failures = 0
     tmp = tempfile.mkdtemp()

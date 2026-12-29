@@ -12,7 +12,8 @@ should leave the user's machine** — including to us.
 |---|---|
 | No network calls | `scripts/offline_audit.py` parses every shipped file and fails on any networking/`subprocess`/`ctypes` import. Wired into `sweep.py` and CI |
 | No dynamic execution | The same audit fails on builtin `eval`/`exec`/`__import__` |
-| No shell-out | Fails on `os.system`, `os.popen`, `os.exec*`, `importlib.import_module` |
+| No shell-out | Fails on `os.system`, `os.popen`, every `os.exec*` / `os.spawn*` member, `importlib.import_module` — also when reached through `from os import …`, an aliased `os`, a member taken without being called, or `getattr(os, …)` |
+| No formula from a receipt | `scripts/planilha.py` writes every text cell as a string (`.xlsx`) or neutralises a leading `=`, `+`, `-`, `@`, tab or CR (`.csv`). Its self-test reads the written bytes back |
 | Offline at runtime, not just in theory | CI re-runs **every gate with the socket layer disabled**. Any attempted connection crashes the build |
 | No mandatory dependencies | Standard library only. `openpyxl` is optional and **both** paths are tested in CI |
 | No telemetry | There is no analytics and no code that could add it without failing the audit |
@@ -43,8 +44,13 @@ stranger verify the offline claim without reading all the code.
 
 ## Your own data
 
-`.gitignore` excludes `*.local.json`, `scratch/` and generated output, so an absent-minded
-`git add -A` cannot publish your receipts. **Check before committing anyway.**
+`.gitignore` excludes `*.local.json`, `scratch/` and generated output — the sheets
+(`*.xlsx`, `*.recibos.csv`, `*.garantias.csv`, `*.revisao.csv`), the calendar (`*.ics`) and
+receipt photos (`*.jpg`, `*.jpeg`, `*.png`, `*.heic`) — so an absent-minded `git add -A`
+does not publish your receipts. `python scripts/planilha.py --selftest` matches the names
+the writer really produces against those patterns. A file you name yourself (a payload
+saved as `talao.txt`, say) is **not** covered: keep it in `scratch/`. **Check before
+committing anyway.**
 
 Never paste a real NIF, IBAN, address or full name into an issue. The engine needs none of
 them — a QR payload with the digits changed reproduces any bug.

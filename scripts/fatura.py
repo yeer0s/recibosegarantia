@@ -121,6 +121,8 @@ class F:
     VOID = "DOCUMENTO_ANULADO"
     STATE_UNKNOWN = "ESTADO_DOCUMENTO_SEM_CONSEQUENCIA_ESTABELECIDA"
     NON_ASCII = "CARACTERES_NAO_ASCII"
+    JUNK = "SEGMENTO_ILEGIVEL_NO_QR"
+    REPEATED = "DOCUMENTO_REPETIDO_NO_LOTE"      # raised by recibos.py, per run
 
 
 class BusinessInvoiceRefused(Exception):
@@ -180,6 +182,12 @@ def parse_qr(payload):
     return fields, dupes, unknown
 
 
+def junk_segments(payload):
+    """Non-empty segments with no ':', which parse_qr() cannot read (rule 1)."""
+    return [c.strip() for c in (payload or "").split("*")
+            if c.strip() and ":" not in c]
+
+
 def _money(raw, key, flags):
     """Parse a monetary field.
 
@@ -203,22 +211,34 @@ def _money(raw, key, flags):
     if not d.is_finite():
         flags.append("%s:%s" % (F.AMOUNT_NONFINITE, key))
         return "BAD"
-    if d != d.quantize(Decimal("0.01")):
+    try:
+        cents = d.quantize(Decimal("0.01"))
+    except InvalidOperation:
+        # 27+ digits: more than the Decimal context holds, so quantize() raises.
+        flags.append("%s:%s=%r" % (F.AMOUNT_BAD, key, v[:16]))
+        return "BAD"
+    if d != cents:
         flags.append("%s:%s tem mais de 2 casas decimais" % (F.AMOUNT_BAD, key))
         return "BAD"
     return d
 
 
 def validate(raw, dupes, unknown, tax_year, source="qr", today=None,
-             refuse_business=True):
+             refuse_business=True, junk=()):
     """Validate a parsed payload. `tax_year` is required, not defaulted."""
     flags, rec = [], {"source": source, "tax_year": tax_year}
     today = today or date.today()
+    # True once the record breaks one of the repo's OWN rules (qr-spec.json
+    # `required`, field F, formula_N / formula_O, INVALID_LEAD). The engine does
+    # not vouch for such a record; that is not a statement about tax law.
+    defeito = False
 
     for d in sorted(set(dupes)):
         flags.append("%s:%s" % (F.DUPLICATE, d))
     for u in sorted(set(unknown)):
         flags.append("%s:%s" % (F.UNKNOWN_FIELD, u))
+    for j in junk:
+        flags.append("%s:%r" % (F.JUNK, j[:16]))
 
     for k, v in raw.items():
         if k in FIELDS:
@@ -227,12 +247,16 @@ def validate(raw, dupes, unknown, tax_year, source="qr", today=None,
                 flags.append("%s:%s" % (F.TOO_LONG, k))
         if any(ord(c) > 127 for c in v):
             flags.append("%s:%s" % (F.NON_ASCII, k))
+        if any(ord(c) < 32 or ord(c) == 127 for c in v):
+            flags.append("%s:%s" % (F.JUNK, k))         # control characters
 
     for k in REQUIRED:
         if k not in raw:
             flags.append("%s:%s" % (F.MISSING, FIELDS[k]["name"]))
+            defeito = True
         elif not raw[k].strip():
             flags.append("%s:%s" % (F.EMPTY, FIELDS[k]["name"]))
+            defeito = True
 
     # ---- document type decides whether anything else even matters
     d_type = raw.get("D", "").strip().upper()
@@ -266,6 +290,7 @@ def validate(raw, dupes, unknown, tax_year, source="qr", today=None,
                     "nao o do consumidor." % (b, label))
         elif cls == "impossivel":
             flags.append("%s:%s" % (F.NIF_LEAD_INVALID, label))
+            defeito = True
         elif cls in ("desconhecido", "ambiguo"):
             flags.append("%s:%s" % (F.NIF_AMBIGUOUS, label))
 
@@ -290,6 +315,9 @@ def validate(raw, dupes, unknown, tax_year, source="qr", today=None,
 
     if raw.get("A") and not nif_checksum_ok(raw["A"]):
         flags.append("%s:emitente" % F.NIF_INVALID)
+    # 000000000 passes the check digit (residue 0). Flag only.
+    if _ascii_digits(raw.get("A", "")) and nif_class(raw["A"])[0] == "impossivel":
+        flags.append("%s:emitente" % F.NIF_LEAD_INVALID)
 
     # ---- estado
     e = raw.get("E", "").strip().upper()
@@ -313,9 +341,11 @@ def validate(raw, dupes, unknown, tax_year, source="qr", today=None,
     vals = list(bases.values()) + list(taxes.values()) + [n_decl, o_decl]
     unreadable = any(v == "BAD" for v in vals)
     nums = lambda d: [v for v in d.values() if isinstance(v, Decimal)]
+    _money(raw, "P", flags)     # NOT part of O: parsed only to flag an unreadable P
 
     if unreadable:
         rec["reconcilia"] = None            # already flagged; no conclusion
+        defeito = True
     elif not bases and not taxes:
         # No breakdown. Legitimate for a non-valued document (AT example 4),
         # unverifiable for anything claiming a total. The zero case is stated
@@ -325,7 +355,11 @@ def validate(raw, dupes, unknown, tax_year, source="qr", today=None,
             rec["base_total"], rec["imposto_total"] = "0.00", "0.00"
             rec["reconcilia"] = True
         else:
-            if isinstance(o_decl, Decimal) and o_decl != 0:
+            # Neither a declared tax nor a declared total can be checked. FLAG
+            # ONLY: qr-spec.json field I1 allows '0' for a document that shows
+            # no IVA rate, so this is not by itself a defective document.
+            if (isinstance(o_decl, Decimal) and o_decl != 0) or \
+                    (isinstance(n_decl, Decimal) and n_decl != 0):
                 flags.append(F.NO_BREAKDOWN)
             rec["reconcilia"] = None
     else:
@@ -341,7 +375,11 @@ def validate(raw, dupes, unknown, tax_year, source="qr", today=None,
             if expect != o_decl:
                 flags.append("%s:%s!=%s" % (F.TOTAL_MISMATCH, expect, o_decl))
                 ok = False
+        elif ok:
+            ok = None       # O is absent (already flagged): nothing was compared
         rec["reconcilia"] = ok
+        if ok is False:
+            defeito = True
         if [v for v in nums(bases) + nums(taxes) + [o_decl]
                 if isinstance(v, Decimal) and v < 0] and d_type not in DOC["credit_note"]:
             flags.append("%s:%s" % (F.AMOUNT_NEGATIVE, d_type or "?"))
@@ -352,6 +390,7 @@ def validate(raw, dupes, unknown, tax_year, source="qr", today=None,
     if f:
         if len(f) != 8 or not _ascii_digits(f):
             flags.append("%s:%r" % (F.DATE_LENGTH, f[:12]))
+            defeito = True
         else:
             try:
                 d = date(int(f[0:4]), int(f[4:6]), int(f[6:8]))
@@ -362,6 +401,7 @@ def validate(raw, dupes, unknown, tax_year, source="qr", today=None,
                     flags.append("%s:%d" % (F.OUTSIDE_YEAR, d.year))
             except ValueError:
                 flags.append(F.BAD_DATE)
+                defeito = True
 
     # ---- ATCUD
     h = raw.get("H", "").strip()
@@ -369,6 +409,9 @@ def validate(raw, dupes, unknown, tax_year, source="qr", today=None,
         code, sep, seq = h.partition("-")
         if not sep or len(code) < 8 or not code.isalnum() or not _ascii_digits(seq):
             flags.append(F.BAD_ATCUD)
+
+    if defeito:
+        rec["deducao_possivel"] = False
 
     rec["flags"] = flags
     rec["sem_erros_detetados"] = not flags and source == "qr"
@@ -385,10 +428,18 @@ def _check_rates(raw, bases, taxes, flags):
              ("PT-MA", "K7", "K8", "normal")]
     for region, bk, tk, name in pairs:
         b, t = bases.get(bk), taxes.get(tk)
-        if not isinstance(b, Decimal) or not isinstance(t, Decimal) or b <= 0:
+        if not b and not t:
+            continue                # absent or zero on both sides: nothing to check
+        if not b:
+            # A tax with no base: no ratio to compute, so flag (rule 1).
+            flags.append("%s:%s %s imposto %s sem base tributavel (%s)"
+                         % (F.IVA_RATE_ODD, region, name, t, bk))
             continue
+        if t is None:
+            continue                # qr-spec.json states no base/tax pairing rule
+        # Bases may be negative (credit notes): the tolerance uses the magnitude.
         expect = (b * Decimal(IVA_RATES[region][name])).quantize(Decimal("0.01"))
-        if abs(t - expect) > max(Decimal("0.02"), expect * Decimal("0.01")):
+        if abs(t - expect) > max(Decimal("0.02"), abs(expect) * Decimal("0.01")):
             flags.append("%s:%s %s esperado~%s obtido %s"
                          % (F.IVA_RATE_ODD, region, name, expect, t))
 
@@ -398,7 +449,7 @@ def process(payload, tax_year, source="qr", today=None, refuse_business=True):
     raw, dupes, unknown = parse_qr(payload)
     try:
         return validate(raw, dupes, unknown, tax_year, source, today,
-                        refuse_business), None
+                        refuse_business, junk_segments(payload)), None
     except BusinessInvoiceRefused as exc:
         return None, str(exc)
 
@@ -424,7 +475,18 @@ def _selftest():
         if "tax_total" in exp:
             checks.append(("imposto", rec.get("imposto_total") == exp["tax_total"]))
         if exp.get("reconciles"):
-            checks.append(("reconcilia", rec.get("reconcilia") is not False))
+            checks.append(("reconcilia", rec.get("reconcilia") is True))
+        if "nif_adquirente_given" in exp:
+            checks.append(("nif", (rec.get("nif_adquirente") is not None)
+                           == exp["nif_adquirente_given"]))
+        if "grand_total" in exp:
+            checks.append(("total", rec.get("total_com_impostos") == exp["grand_total"]))
+            checks.append(("soma", rec.get("base_total") is not None
+                           and rec.get("imposto_total") is not None
+                           and Decimal(rec["base_total"]) + Decimal(rec["imposto_total"])
+                           == Decimal(exp["grand_total"])))
+        if "tipo_documento" in exp:
+            checks.append(("tipo", rec.get("tipo_documento") == exp["tipo_documento"]))
         for m in exp.get("must_flag", []):
             checks.append((m[:14], any(g.startswith(m) for g in rec["flags"])))
         if "deducao_possivel" in exp:
@@ -462,6 +524,14 @@ def _selftest():
         ("NIF lead 4", sub("B:999999990", "B:400000008"), F.NIF_LEAD_INVALID),
         ("arabic-indic digits", sub("B:999999990", "B:\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u0669"), F.NON_ASCII),
         ("field over max length", sub("Q:YhGV", "Q:YhGVTOOLONG"), F.TOO_LONG),
+        ("27-digit amount (crashed)", sub("I7:0.65", "I7:" + "9" * 27), F.AMOUNT_BAD),
+        ("tax declared, no breakdown",
+         sub("I7:0.65*I8:0.15*N:0.15*O:0.80", "N:10.00*O:0.00"), F.NO_BREAKDOWN),
+        ("tax without its base", sub("I7:0.65*", ""), F.IVA_RATE_ODD),
+        ("issuer NIF 000000000", sub("A:123456789", "A:000000000"),
+         F.NIF_LEAD_INVALID + ":emitente"),
+        ("unreadable P (retencao)", G + "*P:abc", F.AMOUNT_BAD + ":P"),
+        ("junk segment", G + "*lixo", F.JUNK),
     ]
     for name, payload, want in adv:
         rec, refused = process(payload, 2019, today=today)
@@ -494,6 +564,69 @@ def _selftest():
         checks.append(("tax_year cannot be omitted", False))
     except TypeError:
         checks.append(("tax_year cannot be omitted", True))
+
+    # A record this engine found defective by its OWN rules is never deductible.
+    # INTENT (last two): code left deducao_possivel=True beside an unusable date;
+    # the check expects False; qr-spec.json field F says "YYYYMMDD. Exactly 8
+    # characters"; intended behaviour is False, per that spec.
+    checks.append(("clean personal receipt stays deductible",
+                   a["deducao_possivel"] is True))
+    for name, payload, want in (
+            ("impossible buyer NIF lead",
+             CLEAN.replace("B:234567899", "B:000000000"), F.NIF_LEAD_INVALID),
+            ("total does not reconcile", CLEAN.replace("O:0.80", "O:9.99"), F.TOTAL_MISMATCH),
+            ("taxes do not reconcile", CLEAN.replace("N:0.15", "N:0.14"), F.TAX_MISMATCH),
+            ("unreadable amount", CLEAN.replace("I7:0.65", "I7:0,65"), F.AMOUNT_BAD),
+            ("missing required field", CLEAN.replace("*E:N", ""), F.MISSING),
+            ("empty required field", CLEAN.replace("G:FSCDVF/12345", "G:"), F.EMPTY),
+            ("malformed date", CLEAN.replace("F:20190812", "F:2019081X"), F.DATE_LENGTH),
+            ("impossible date", CLEAN.replace("F:20190812", "F:20190230"), F.BAD_DATE)):
+        r = process(payload, 2019, today=today)[0]
+        checks.append(("not deductible: " + name,
+                       r is not None and r["deducao_possivel"] is False
+                       and any(g.startswith(want) for g in r["flags"])))
+
+    def odd_rate(payload):
+        return any(g.startswith(F.IVA_RATE_ODD)
+                   for g in process(payload, 2019, today=today)[0]["flags"])
+    # INTENT: code skips the IVA ratio when the base is negative or the tax field
+    # is absent; the checks expect a flag; opened spec qr-spec.json
+    # documented_gaps says "declared IVA is checked against the declared base";
+    # intended behaviour is to check or flag, per rule 1 above (flag only).
+    NC = CLEAN.replace("D:FS", "D:NC").replace(
+        "I7:0.65*I8:0.15*N:0.15*O:0.80", "I7:-100.00*I8:%s*N:%s*O:%s")
+    checks.append(("credit note, negative base: 1% IVA is flagged",
+                   odd_rate(NC % ("-1.00", "-1.00", "-101.00"))))
+    checks.append(("credit note, negative base: 23% IVA is not flagged",
+                   not odd_rate(NC % ("-23.00", "-23.00", "-123.00"))))
+    # INTENT: code takes abs() of the expected tax for the tolerance; without it
+    # a negative base leaves only the 0.02 floor; opened spec qr-spec.json
+    # documented_gaps says the check is a plausibility ratio; intended behaviour
+    # is the same 1% tolerance on credit notes, per that entry.
+    big = NC.replace("I7:-100.00", "I7:-1000.00")
+    checks.append(("credit note: 1.00 off on 230.00 is within tolerance",
+                   not odd_rate(big % ("-229.00", "-229.00", "-1229.00"))))
+    # INTENT: code lets a control character through unflagged; the check expects
+    # a flag; no spec text covers it; intended behaviour is to flag what cannot
+    # be read, per rule 1 above.
+    checks.append(("control character inside a field is flagged",
+                   F.JUNK + ":G" in process(CLEAN.replace("G:FSCDVF", "G:FSC\x07VF"),
+                                            2019, today=today)[0]["flags"]))
+
+    NB = CLEAN.replace("I7:0.65*I8:0.15*N:0.15*O:0.80", "N:%s*O:%s")
+    nb_n = process(NB % ("10.00", "0.00"), 2019, today=today)[0]
+    nb_o = process(NB % ("0.00", "10.00"), 2019, today=today)[0]
+    nb_0 = process(NB % ("0.00", "0.00"), 2019, today=today)[0]
+    checks.append(("no breakdown, N:10.00 O:0.00 is flagged",
+                   F.NO_BREAKDOWN in nb_n["flags"]))
+    checks.append(("no breakdown, N:0.00 O:10.00 is flagged",
+                   F.NO_BREAKDOWN in nb_o["flags"]))
+    checks.append(("no breakdown is flag-only, deduction untouched",
+                   nb_n["deducao_possivel"] is True and nb_o["deducao_possivel"] is True))
+    checks.append(("no breakdown, N:0.00 O:0.00 stays clean",
+                   not nb_0["flags"] and nb_0["reconcilia"] is True))
+    no_o = process(CLEAN.replace("*O:0.80", ""), 2019, today=today)[0]
+    checks.append(("missing O never says 'reconciles'", no_o["reconcilia"] is None))
     for name, ok in checks:
         failed += 0 if ok else 1
         print("%-4s %s" % ("PASS" if ok else "FAIL", name))
