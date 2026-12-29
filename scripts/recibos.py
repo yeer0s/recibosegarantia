@@ -102,7 +102,9 @@ def _parser():
                          "required before any guarantee row is written")
     ap.add_argument("--out", metavar="DIR", help="folder the files are written to")
     ap.add_argument("--overwrite", action="store_true",
-                    help="replace the files of an earlier run in --out")
+                    help="replace the files of an earlier run in --out. An existing "
+                         "garantias.ics there is replaced, or removed when the run "
+                         "has no calendar to write, even if you made it yourself")
     return ap
 
 

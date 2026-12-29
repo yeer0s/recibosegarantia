@@ -85,8 +85,14 @@ INVALID_LEAD = ("0", "4")   # 4 only valid as part of "45"
 IVA_RATES = {
     "PT":    {"reduzida": "0.06", "intermedia": "0.13", "normal": "0.23"},
     "PT-AC": {"reduzida": "0.04", "intermedia": "0.09", "normal": "0.16"},
-    "PT-MA": {"reduzida": "0.05", "intermedia": "0.12", "normal": "0.22"},
+    "PT-MA": {"reduzida": "0.04", "intermedia": "0.12", "normal": "0.22"},
 }
+# Madeira, reduced rate: 4% since 2024-10-01, 5% on documents dated before that.
+# Decreto Legislativo Regional n.o 6/2024/M, de 29 de julho, art. 21.o (rate) and
+# art. 121.o n.o 2 (in force 1 October 2024), accessed 2026-12-29:
+# https://diariodarepublica.pt/dr/legislacao-consolidada/decreto-legislativo-regional/2024-873785819
+MADEIRA_REDUZIDA_DESDE = date(2024, 10, 1)
+MADEIRA_REDUZIDA_ANTES = "0.05"
 
 
 class F:
@@ -418,6 +424,25 @@ def validate(raw, dupes, unknown, tax_year, source="qr", today=None,
     return rec
 
 
+def _doc_date(raw):
+    """Field F as a date, or None when it is missing or not a date."""
+    f = raw.get("F", "").strip()
+    if len(f) != 8 or not _ascii_digits(f):
+        return None
+    try:
+        return date(int(f[0:4]), int(f[4:6]), int(f[6:8]))
+    except ValueError:
+        return None
+
+
+def _iva_rate(region, name, when):
+    """Statutory rate on the document date. No usable date: the current rate."""
+    if (region, name) == ("PT-MA", "reduzida") and \
+            when is not None and when < MADEIRA_REDUZIDA_DESDE:
+        return Decimal(MADEIRA_REDUZIDA_ANTES)
+    return Decimal(IVA_RATES[region][name])
+
+
 def _check_rates(raw, bases, taxes, flags):
     """Plausibility only. The QR never says which rate applies to what."""
     pairs = [("PT", "I3", "I4", "reduzida"), ("PT", "I5", "I6", "intermedia"),
@@ -426,6 +451,8 @@ def _check_rates(raw, bases, taxes, flags):
              ("PT-AC", "J7", "J8", "normal"),
              ("PT-MA", "K3", "K4", "reduzida"), ("PT-MA", "K5", "K6", "intermedia"),
              ("PT-MA", "K7", "K8", "normal")]
+    # F missing or not a date: None, so the current rates (Madeira reduced: 4%).
+    when = _doc_date(raw)
     for region, bk, tk, name in pairs:
         b, t = bases.get(bk), taxes.get(tk)
         if not b and not t:
@@ -438,7 +465,7 @@ def _check_rates(raw, bases, taxes, flags):
         if t is None:
             continue                # qr-spec.json states no base/tax pairing rule
         # Bases may be negative (credit notes): the tolerance uses the magnitude.
-        expect = (b * Decimal(IVA_RATES[region][name])).quantize(Decimal("0.01"))
+        expect = (b * _iva_rate(region, name, when)).quantize(Decimal("0.01"))
         if abs(t - expect) > max(Decimal("0.02"), abs(expect) * Decimal("0.01")):
             flags.append("%s:%s %s esperado~%s obtido %s"
                          % (F.IVA_RATE_ODD, region, name, expect, t))
@@ -606,6 +633,23 @@ def _selftest():
     big = NC.replace("I7:-100.00", "I7:-1000.00")
     checks.append(("credit note: 1.00 off on 230.00 is within tolerance",
                    not odd_rate(big % ("-229.00", "-229.00", "-1229.00"))))
+    # INTENT: code expects 5% on every Madeira reduced-rate document; the checks
+    # expect 4% from 2024-10-01 and 5% before; opened spec (URL above
+    # MADEIRA_REDUZIDA_DESDE) says "fixada em 4 %", in force 1 October 2024;
+    # intended behaviour is a rate chosen by field F, per DLR n.o 6/2024/M,
+    # arts. 21.o and 121.o n.o 2 (no usable F: the current 4%, a repo choice).
+    MA = CLEAN.replace("F:20190812*", "%s").replace(
+        "I1:PT*I7:0.65*I8:0.15*N:0.15*O:0.80", "K1:PT-MA*K3:100.00*K4:%s*N:%s*O:%s")
+    for label, f, tax, total, flagged in (
+            ("2024-10-01, 4.00", "F:20241001*", "4.00", "104.00", False),
+            ("2024-10-01, 5.00", "F:20241001*", "5.00", "105.00", True),
+            ("2024-09-30, 4.00", "F:20240930*", "4.00", "104.00", True),
+            ("2024-09-30, 5.00", "F:20240930*", "5.00", "105.00", False),
+            ("no F, 4.00", "", "4.00", "104.00", False),
+            ("F not a date, 4.00", "F:20240230*", "4.00", "104.00", False)):
+        checks.append(("Madeira reduced rate, %s on 100.00: %s"
+                       % (label, "flagged" if flagged else "not flagged"),
+                       odd_rate(MA % (f, tax, tax, total)) is flagged))
     # INTENT: code lets a control character through unflagged; the check expects
     # a flag; no spec text covers it; intended behaviour is to flag what cannot
     # be read, per rule 1 above.

@@ -171,7 +171,7 @@ python scripts/fatura.py --payload "A:...*B:...*..." --year 2026
 | `--used-agreement yes\|no` | `bem_movel_usado` only: was the period cut to 18 months by agreement? |
 | `--ack-prerequisites` | required before any guarantee row is written; without it a dated `--kind` exits `3` and writes nothing |
 | `--description` | free text for the sheet and the calendar |
-| `--out DIR` | output folder (required). An earlier run there is not replaced without `--overwrite`; with it, the old files are put back if the new ones cannot be written, and if that fails too the message says which file is which and where the old copies are. A folder or a link with the name of an output is refused (exit `2`) and left untouched. If an interrupted run left old files in `.recibos-tmp-*/antigos`, the next run prints where they are and does not delete them |
+| `--out DIR` | output folder (required). An earlier run there is not replaced without `--overwrite`. **With `--overwrite`, an existing `garantias.ics` in that folder is replaced, or removed when the run has no calendar to write, even if the user made it themselves**: it is recognised by name only. The old files are put back if the new ones cannot be written, and if that fails too the message says which file is which and where the old copies are. A folder or a link with the name of an output is refused (exit `2`) and left untouched. If an interrupted run left old files in `.recibos-tmp-*/antigos`, the next run prints where they are and does not delete them |
 
 `--kind` keys:
 
