@@ -32,6 +32,7 @@ Usage:
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -109,6 +110,7 @@ class F:
     MISSING = "CAMPO_OBRIGATORIO_EM_FALTA"
     EMPTY = "CAMPO_OBRIGATORIO_VAZIO"
     OPTIONAL_EMPTY = "CAMPO_OPCIONAL_VAZIO"
+    REGION_MISSING = "ESPACO_FISCAL_EM_FALTA"
     OUT_OF_ORDER = "CAMPOS_FORA_DE_ORDEM"
     TOO_LONG = "CAMPO_EXCEDE_TAMANHO_MAXIMO"
     DUPLICATE = "CAMPO_DUPLICADO_NO_QR"
@@ -371,6 +373,13 @@ def validate(raw, dupes, unknown, tax_year, source="qr", today=None,
                 and "%s:%s" % (F.EMPTY, k) not in flags:    # _money() flagged it
             flags.append("%s:%s" % (F.OPTIONAL_EMPTY, k))
 
+    # INTENT: code does accept J or K amounts without J1 / K1; the check expects a flag naming the missing field; AT QR spec v1.1 p5 says (rule 3 e) optional fields must be created when the information exists; intended behaviour is a review flag only, the default region still drives the ratio check.
+    for letter in ("J", "K"):
+        if letter + "1" not in raw and any(
+                isinstance(v, Decimal) and v != 0
+                for k, v in list(bases.items()) + list(taxes.items()) if k[0] == letter):
+            flags.append("%s:%s1" % (F.REGION_MISSING, letter))
+
     if unreadable:
         rec["reconcilia"] = None            # already flagged; no conclusion
         defeito = True
@@ -483,12 +492,20 @@ def _check_rates(raw, bases, taxes, flags):
     # F missing or not a date: None, so the current rates (Madeira reduced: 4%).
     when = _doc_date(raw)
     d_type = raw.get("D", "").strip().upper()
+    bad_region = set()              # blocks already flagged: one region flag per block
     for letter, bk, tk, name in pairs:
         b, t = bases.get(bk), taxes.get(tk)
         if not b and not t:
             continue                # absent or zero on both sides: nothing to check
         # INTENT: code did take the rate region from the letter I/J/K; the check expects the value of I1/J1/K1; spec p18 says "I1:FR*I7:100.00*I8:20.00" and p20 "I1:PT-AC*I7:50.00*I8:9.00"; intended the real region, no ratio outside PT/PT-AC/PT-MA, per AT spec
         region = raw.get(letter + "1", "").strip().upper()[:16] or DEFAULT_REGION[letter]
+        # INTENT: code does skip the ratio check for every region it does not know; the check expects a flag for 0 or an unknown code beside IVA amounts; AT QR spec v1.1 p5 says (rule 3 h) 0 is for documents that show no IVA rate, and p18 shows two-letter countries such as FR; intended behaviour is that only two ASCII letters skip the check in silence, anything else is flagged for review.
+        if region not in IVA_RATES and letter not in bad_region \
+                and not re.fullmatch("[A-Z]{2}", region):
+            bad_region.add(letter)
+            flags.append("%s:%s em %s1 nao identifica um espaco fiscal e o bloco tem "
+                         "valores de IVA: taxa nao verificada"
+                         % (F.IVA_RATE_ODD, region, letter))
         if not b:
             # INTENT: code did flag every tax without a base; the check expects no such flag on D:ND; spec p19 says "D:ND ... I1:PT-MA*I6:26.50*N:26.50*O:26.50"; intended a tax-only debit note is accepted, per AT spec
             if d_type != "ND":
@@ -502,17 +519,20 @@ def _check_rates(raw, bases, taxes, flags):
                          % (F.IVA_RATE_ODD, region, name, b, tk))
             continue
         if region not in IVA_RATES:
-            continue                # e.g. FR or 0: no statutory rate held here
+            continue                # FR: no statutory rate held here; 0, XX9: flagged above
         expect, fits = _rate_fits(b, t, _iva_rate(region, name, when))
         if fits:
             continue
         # INTENT: code did flag a 5% Madeira credit note as an implausible rate; the check expects its own review code; the AT spec does not cover it; intended TAXA_IVA_A_REVER, because field F dates the note and not the invoice it corrects (DLR 6/2024/M)
-        if d_type in DOC["credit_note"] and (region, name) == ("PT-MA", "reduzida") \
-                and when is not None and when >= MADEIRA_REDUZIDA_DESDE \
+        # INTENT: code does flag a 5% Madeira debit note as an implausible rate; the check expects the review code, worded for a debit note; AT QR spec v1.1 p19 says only that a D:ND may carry PT-MA amounts, nothing on its rate; intended behaviour is TAXA_IVA_A_REVER as for a credit note, because an ND too may refer to an earlier invoice.
+        nota = ("a nota de credito pode corrigir" if d_type in DOC["credit_note"]
+                else "a nota de debito pode acrescer a" if d_type == "ND" else None)
+        # Dated before the change, 5% is already the expected rate and fitted above.
+        if nota and (region, name) == ("PT-MA", "reduzida") and when is not None \
                 and _rate_fits(b, t, Decimal(MADEIRA_REDUZIDA_ANTES))[1]:
-            flags.append("%s:%s %s obtido %s; a nota de credito pode corrigir uma fatura "
+            flags.append("%s:%s %s obtido %s; %s uma fatura "
                          "anterior a 1 de outubro de 2024, quando a taxa era de 5%%"
-                         % (F.IVA_RATE_REVIEW, region, name, t))
+                         % (F.IVA_RATE_REVIEW, region, name, t, nota))
             continue
         flags.append("%s:%s %s esperado~%s obtido %s"
                      % (F.IVA_RATE_ODD, region, name, expect, t))
@@ -652,7 +672,7 @@ def _selftest():
             ("taxes do not reconcile", CLEAN.replace("N:0.15", "N:0.14"), F.TAX_MISMATCH),
             ("unreadable amount", CLEAN.replace("I7:0.65", "I7:0,65"), F.AMOUNT_BAD),
             ("missing required field", CLEAN.replace("*E:N", ""), F.MISSING),
-            ("empty required field", CLEAN.replace("G:FSCDVF/12345", "G:"), F.EMPTY),
+            ("empty required field", CLEAN.replace("G:FS CDVF/12345", "G:"), F.EMPTY),
             ("malformed date", CLEAN.replace("F:20190812", "F:2019081X"), F.DATE_LENGTH),
             ("impossible date", CLEAN.replace("F:20190812", "F:20190230"), F.BAD_DATE)):
         r = process(payload, 2019, today=today)[0]
@@ -702,7 +722,7 @@ def _selftest():
     # a flag; no spec text covers it; intended behaviour is to flag what cannot
     # be read, per rule 1 above.
     checks.append(("control character inside a field is flagged",
-                   F.JUNK + ":G" in process(CLEAN.replace("G:FSCDVF", "G:FSC\x07VF"),
+                   F.JUNK + ":G" in process(CLEAN.replace("G:FS CDVF", "G:FS C\x07VF"),
                                             2019, today=today)[0]["flags"]))
 
     NB = CLEAN.replace("I7:0.65*I8:0.15*N:0.15*O:0.80", "N:%s*O:%s")
@@ -732,8 +752,33 @@ def _selftest():
     # 1. the region is the value of I1 / J1 / K1
     checks.append(("AT 5.5: I1:FR, 20% is not checked against PT rates",
                    tax("I1:FR*I7:100.00*I8:20.00*N:20.00*O:120.00")["flags"] == []))
-    checks.append(("I1:0 with amounts: no ratio check",
-                   not rates(tax("I1:0*I7:100.00*I8:20.00*N:20.00*O:120.00"))))
+    for key, value, body in (
+            ("I1", "0", "I1:0*I7:100.00*I8:90.00*N:90.00*O:190.00"),
+            ("J1", "0", "I1:PT*J1:0*J7:100.00*J8:16.00*N:16.00*O:116.00"),
+            ("K1", "0", "I1:PT*K1:0*K7:100.00*K8:22.00*N:22.00*O:122.00"),
+            ("I1", "XX9", "I1:XX9*I7:100.00*I8:23.00*N:23.00*O:123.00"),
+            ("I1", "PT-XX", "I1:PT-XX*I7:100.00*I8:23.00*N:23.00*O:123.00"),
+            ("I1", "PORTUGAL", "I1:PORTUGAL*I7:100.00*I8:23.00*N:23.00*O:123.00"),
+            ("J1", "PTMA", "I1:PT*J1:PTMA*J7:100.00*J8:22.00*N:22.00*O:122.00"),
+            # two letters for isalpha(), but not ASCII ones
+            ("I1", "ÇÇ", "I1:ÇÇ*I7:100.00*I8:23.00*N:23.00*O:123.00"),
+            # two rates in one block: still one flag
+            ("I1", "0", "I1:0*I3:100.00*I4:6.00*I7:100.00*I8:23.00*N:29.00*O:229.00")):
+        r = tax(body)
+        checks.append(("%s:%s with IVA amounts is flagged once, flag only"
+                       % (key, ascii(value)[1:-1]),
+                       len(rates(r)) == 1
+                       and rates(r)[0].startswith("%s:%s em %s1 " % (F.IVA_RATE_ODD, value, key[0]))
+                       and r["deducao_possivel"] is True))
+    checks.append(("I1:0 on a tax-only ND is flagged too",
+                   len(rates(tax("I1:0*I6:26.50*N:26.50*O:26.50", "ND"))) == 1))
+    for label, body in (
+            ("zero amounts", "I1:0*I7:0.00*I8:0.00*N:0.00*O:0.00"),
+            ("an exempt base only", "I1:0*I2:100.00*N:0.00*O:100.00")):
+        checks.append(("I1:0 with %s stays clean" % label, tax(body)["flags"] == []))
+    ex4 = process(corpus["cases"][3]["payload"], 2019, today=today)[0]
+    checks.append(("AT 5.4: I1:0 without amounts gets no rate flag",
+                   ex4["flags"] == [F.NOT_A_PURCHASE + ":GT"]))
     fr_tax = rates(tax("I1:FR*I8:20.00*N:20.00*O:20.00"))
     fr_base = rates(tax("I1:FR*I7:100.00*N:0.00*O:100.00"))
     checks.append(("I1:FR: tax without base and base without tax still flagged, as FR",
@@ -748,10 +793,27 @@ def _selftest():
     for label, body in (
             ("I1:PT-AC at 16%", "I1:PT-AC*I7:50.00*I8:8.00*N:8.00*O:58.00"),
             ("J1:PT-MA at 22%", "I1:PT*J1:PT-MA*J7:100.00*J8:22.00*N:22.00*O:122.00"),
-            ("K1:PT-AC at 16%", "I1:PT*K1:PT-AC*K7:100.00*K8:16.00*N:16.00*O:116.00"),
-            ("no J1: Azores by default", "I1:PT*J7:100.00*J8:16.00*N:16.00*O:116.00"),
-            ("no K1: Madeira by default", "I1:PT*K7:100.00*K8:22.00*N:22.00*O:122.00")):
+            ("K1:PT-AC at 16%", "I1:PT*K1:PT-AC*K7:100.00*K8:16.00*N:16.00*O:116.00")):
         checks.append(("region from the value, clean: " + label, tax(body)["flags"] == []))
+    # J / K amounts without J1 / K1: one flag naming the field, rates of the default region
+    for label, key, body in (
+            ("no J1: Azores by default", "J1", "I1:PT*J7:100.00*J8:16.00*N:16.00*O:116.00"),
+            ("no K1: Madeira by default", "K1", "I1:PT*K7:100.00*K8:22.00*N:22.00*O:122.00"),
+            ("no J1, exempt base only", "J1", "I1:PT*J2:100.00*N:0.00*O:100.00"),
+            ("no K1, exempt base only", "K1", "I1:PT*K2:100.00*N:0.00*O:100.00")):
+        r = tax(body)
+        checks.append(("%s: the missing field is flagged, flag only" % label,
+                       r["flags"] == ["%s:%s" % (F.REGION_MISSING, key)]
+                       and r["deducao_possivel"] is True))
+    r = tax("I1:PT*J7:100.00*J8:22.00*N:22.00*O:122.00")
+    checks.append(("no J1: the ratio check still uses the Azores rates",
+                   len(r["flags"]) == 2 and F.REGION_MISSING + ":J1" in r["flags"]
+                   and len(rates(r)) == 1 and ":PT-AC normal" in rates(r)[0]))
+    checks.append(("no J1 or K1, zero amounts only: not flagged",
+                   tax("I1:PT*I2:10.00*J7:0.00*J8:0.00*K2:0.00*N:0.00*O:10.00")["flags"] == []))
+    checks.append(("an empty J1 with amounts keeps its one existing flag",
+                   tax("I1:PT*J1:*J7:100.00*J8:16.00*N:16.00*O:116.00")["flags"]
+                   == [F.OPTIONAL_EMPTY + ":J1"]))
     MA5 = "I1:PT-MA*I3:100.00*I4:5.00*N:5.00*O:105.00"
     after = rates(tax(MA5, when="20241001"))
     checks.append(("I1:PT-MA follows the Madeira date rule",
@@ -785,7 +847,8 @@ def _selftest():
                            ("PT-AC", "J3", "J4"), ("PT-AC", "J5", "J6"),
                            ("PT-AC", "J7", "J8"), ("PT-MA", "K3", "K4"),
                            ("PT-MA", "K5", "K6"), ("PT-MA", "K7", "K8")):
-        r = tax("I1:PT*%s:100.00*N:0.00*O:100.00" % bk)
+        own = "" if bk[0] == "I" else "%s1:%s*" % (bk[0], region)
+        r = tax("I1:PT*%s%s:100.00*N:0.00*O:100.00" % (own, bk))
         checks.append(("%s without %s is flagged, flag only" % (bk, tk),
                        len(r["flags"]) == 1 and len(rates(r)) == 1
                        and ":%s " % region in r["flags"][0]
@@ -802,6 +865,9 @@ def _selftest():
                    nd["flags"] == [F.NOT_A_PURCHASE + ":ND"] and nd["reconcilia"] is True))
     checks.append(("the same amounts on an FT are still flagged",
                    len(rates(ft)) == 1 and ":PT-MA intermedia" in rates(ft)[0]))
+    nc = rates(tax("I1:PT*I8:-23.00*N:-23.00*O:-23.00", "NC"))
+    checks.append(("a tax-only NC is still flagged: only an ND may lack the base",
+                   len(nc) == 1 and "sem base tributavel (I7)" in nc[0]))
 
     # 5. present and empty optional fields
     for key, payload in (
@@ -834,7 +900,7 @@ def _selftest():
         checks.append(("%s key alone does not count as out of order" % label,
                        process(payload, 2019, today=today)[0]["flags"] == [own]))
 
-    # 7. a Madeira credit note at the rate in force before 2024-10-01
+    # 7. a Madeira credit or debit note at the rate in force before 2024-10-01
     NC5 = "I1:PT-MA*I3:-100.00*I4:%s*N:%s*O:%s"
     old_rate = NC5 % ("-5.00", "-5.00", "-105.00")
     r = tax(old_rate, "NC", "20241001")
@@ -842,8 +908,27 @@ def _selftest():
                    len(r["flags"]) == 2 and r["flags"][0] == F.CREDIT_NOTE
                    and r["flags"][1].startswith(F.IVA_RATE_REVIEW + ":PT-MA reduzida")
                    and "anterior a 1 de outubro de 2024" in r["flags"][1]
+                   and "a nota de credito" in r["flags"][1]
                    and "5%" in r["flags"][1]))
+    r = tax(MA5, "ND", "20241001")
+    checks.append(("Madeira ND at 5% after the change: review code, worded for a debit note",
+                   len(r["flags"]) == 2 and r["flags"][0] == F.NOT_A_PURCHASE + ":ND"
+                   and r["flags"][1].startswith(F.IVA_RATE_REVIEW + ":PT-MA reduzida")
+                   and "a nota de debito" in r["flags"][1]
+                   and "nota de credito" not in r["flags"][1]
+                   and "anterior a 1 de outubro de 2024" in r["flags"][1]
+                   and "5%" in r["flags"][1]))
+    no_date = CLEAN.replace("D:FS", "D:NC").replace("F:20190812*", "").replace(
+        "I1:PT*I7:0.65*I8:0.15*N:0.15*O:0.80", old_rate)
+    MA_NORMAL = "I1:PT-MA*I7:100.00*I8:5.00*N:5.00*O:105.00"
     for label, rec, odd in (
+            ("5% NC without a date", process(no_date, 2024, today=today)[0], True),
+            ("5% NC with an impossible date", tax(old_rate, "NC", "20240230"), True),
+            ("5% on the normal rate, NC", tax(MA_NORMAL, "NC", "20241002"), True),
+            ("5% on the normal rate, ND", tax(MA_NORMAL, "ND", "20241002"), True),
+            ("5% ND before the change", tax(MA5, "ND", "20240930"), False),
+            ("7% ND", tax("I1:PT-MA*I3:100.00*I4:7.00*N:7.00*O:107.00",
+                          "ND", "20241001"), True),
             ("4% NC after the change", tax(NC5 % ("-4.00", "-4.00", "-104.00"),
                                            "NC", "20241001"), False),
             ("5% NC before the change", tax(old_rate, "NC", "20240930"), False),

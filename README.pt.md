@@ -34,8 +34,8 @@
 :fire: ***Novidades*** :fire:
 
 - **[Jul 2026]** Primeira versão pública — descodificação QR, validação, garantias, exportação iCal
-- **[Jul 2026]** As fixtures são os **quatro exemplos oficiais da AT**, não casos inventados
-- **[Jul 2026]** Modelo de campos completo: `I*` continente, `J*` Açores, `K*` Madeira, `L` não sujeito, `M` imposto do selo, `P` retenções — uma versão anterior só conhecia `I*` e reconciliava mal todas as faturas regionais
+- **[Jul 2026]** As fixtures são **exemplos oficiais da AT** (1 a 4 dos sete da v1.1), não casos inventados
+- **[Jul 2026]** Modelo de campos completo: `I*`, `J*`, `K*` três blocos de espaço fiscal (a região é a que `I1`/`J1`/`K1` indicam; assume-se `PT`, `PT-AC`, `PT-MA` se faltarem), `L` não sujeito, `M` imposto do selo, `P` retenções — uma versão anterior só conhecia `I*` e reconciliava mal todas as faturas regionais
 - **[Jul 2026]** Duas datas de garantia por compra, porque o DL 84/2021 tem duas — e a que ninguém conhece é a dos 2 anos
 - **[Jul 2026]** Companheira do [Ao Cêntimo](https://github.com/yeer0s/AoCentimo), o motor de IRS offline
 
@@ -182,9 +182,9 @@ Todos saem com `0`. Experimenta com o Wi-Fi desligado.
 
 ## Porque confiar nesta
 
-**As fixtures foram escritas pela Autoridade Tributária, não por nós.** Os quatro casos em
-`assets/at-examples.json` são transcritos literalmente da secção 5 da especificação do QR
-da AT. O exemplo 1 abrange continente + Açores + Madeira + imposto do selo + retenção e
+**As fixtures foram escritas pela Autoridade Tributária, não por nós.** Os casos em
+`assets/at-examples.json` são os exemplos 1 a 4 (5.1–5.4) dos sete da secção 5 da especificação
+do QR da AT, v1.1, transcritos literalmente. O exemplo 1 abrange continente + Açores + Madeira + imposto do selo + retenção e
 reconcilia em **513 600,58 €** exatamente.
 
 Isto importa porque o projeto irmão [Ao Cêntimo](https://github.com/yeer0s/AoCentimo)
@@ -199,7 +199,7 @@ consegue falhar, e é esse o problema.** Este consegue.
 | **A proveniência viaja com o valor** | Um campo do QR é uma transcrição; um campo de OCR é uma leitura. Nunca chegam à folha com a mesma confiança |
 | **Cada lacuna declara a direção do erro** | A bateria falha se alguma não a tiver |
 
-A reconciliação, verificada ao cêntimo contra os quatro exemplos oficiais:
+A reconciliação, verificada ao cêntimo contra os exemplos oficiais 1 a 4 (de sete):
 
 ```
 N = Σ(IVA: I4,I6,I8 · J4,J6,J8 · K4,K6,K8) + M (imposto do selo)

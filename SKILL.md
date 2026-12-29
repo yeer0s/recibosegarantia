@@ -208,9 +208,10 @@ python scripts/sweep.py                  # 62 checks
 
 ### Why the fixtures are the AT's own
 
-The four golden cases in `assets/at-examples.json` are transcribed verbatim from section 5
-of the AT's QR specification — **written by the tax authority, not by the author of this
-engine.** That makes them a genuinely independent oracle.
+The golden cases in `assets/at-examples.json` are examples 1–4 (5.1–5.4) of the seven in
+section 5 of the AT's QR specification v1.1, transcribed verbatim — **written by the
+tax authority, not by the author of this engine.** That makes them a genuinely independent
+oracle.
 
 The sibling project *Ao Cêntimo* shipped a corpus that was entirely self-derived and was
 consequently blind to a superseded tax rate for a year, with every test green. This corpus
@@ -242,11 +243,14 @@ invoice**, and treated `N` as IVA alone when it is IVA **plus** stamp duty.
 - **Every declared gap states its direction of error.** The sweep fails if one doesn't.
 - **The tax region is the value of `I1`/`J1`/`K1`, not the letter.** `I1:PT-AC` is an Azores
   invoice. `I1` is mandatory: without it a flag, and a defect unless `J1` or `K1` is filled.
+  `0` or an unknown code (`XX9`, `PTMA`) beside IVA amounts is `TAXA_IVA_IMPLAUSIVEL`.
 - **A base and its tax come together.** Either one alone is `TAXA_IVA_IMPLAUSIVEL`, except a
   tax-only debit note (`D:ND`), which the AT's own example 5.6 shows.
-- **Flag only:** an optional field present but empty (`CAMPO_OPCIONAL_VAZIO:<key>`), and a
-  Madeira credit note at 5% dated from 1 October 2024 (`TAXA_IVA_A_REVER`): it may correct an
-  invoice from before that date, when the reduced rate was 5%.
+- **Flag only:** an optional field present but empty (`CAMPO_OPCIONAL_VAZIO:<key>`),
+  amounts in the `J` or `K` block without `J1` / `K1` (`ESPACO_FISCAL_EM_FALTA:<key>`; the
+  Azores / Madeira rates are assumed), and a Madeira credit note (`NC`) or debit note (`ND`) at
+  5% dated from 1 October 2024 (`TAXA_IVA_A_REVER`): it may refer to an invoice from before
+  that date, when the reduced rate was 5%.
 
 ## Output
 
@@ -286,8 +290,8 @@ Full register with directions of error in `assets/qr-spec.json → documented_ga
 - Estado do documento `F`/`S`/`R`: deduction consequence **not established** from a primary
   source, so they are flagged and never trusted. Under-claims rather than over-claims.
 - IVA **rate legality** is a plausibility ratio only — the correct rate depends on the
-  goods, which the QR does not carry. A tax region other than `PT`, `PT-AC` or `PT-MA`
-  (e.g. `I1:FR`) gets no ratio check at all.
+  goods, which the QR does not carry. A foreign tax region (two letters,
+  e.g. `I1:FR`) gets no ratio check at all.
 - **Field order** (ponto 3 b) is flagged (`CAMPOS_FORA_DE_ORDEM`), not enforced: the payload
   is still parsed.
 - **No image is read**: neither the QR code (see *Running it*) nor, by OCR, a receipt
@@ -336,7 +340,8 @@ for a statutory figure.** Do not do that.
   - From the AT specification v1.1 (20 pages, not 18): the tax region is read from
     `I1`/`J1`/`K1`, `I1` is mandatory (flag only if `J1` or `K1` is filled), a tax-only
     `ND` is accepted, and a base without its
-    tax, an empty optional field and fields out of order are flagged.
+    tax, an empty optional field, `J`/`K` amounts without `J1`/`K1`, an unknown region code
+    beside IVA amounts and fields out of order are flagged.
   - No longer crash: a 27-digit amount, a control character with `openpyxl`, a year-9999
     date, a payload file that is not UTF-8, `atcud=None`. Two purchases on one ATCUD no
     longer share a calendar UID, and a missing `O` no longer "reconciles".

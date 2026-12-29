@@ -511,7 +511,7 @@ def _selftest():
         reg = (a.get("registos") or [{}])[0]
         checks.append(("payload -> sheets + JSON sidecar, exit 0",
                        rc == 0 and has_sheets("a") and JSON_NAME in files("a")
-                       and reg.get("numero_documento") == "FSCDVF/12345"
+                       and reg.get("numero_documento") == "FS CDVF/12345"
                        and reg.get("total_com_impostos") == "0.80"
                        and reg.get("deducao_possivel") is True and reg.get("flags") == []))
         checks.append(("default kind is por_classificar: no date, no .ics",
@@ -817,7 +817,7 @@ def _selftest():
         # check expects the result of reading the same bytes by path; this module's
         # docstring says "Input is UTF-8"; intended behaviour is that, per it.
         data = b"\xef\xbb\xbf" + personal.replace(
-            "G:FSCDVF/12345", "G:Café 1").encode("utf-8") + b"\r\n"
+            "G:FS CDVF/12345", "G:Café 1").encode("utf-8") + b"\r\n"
         bom = os.path.join(tmp, "bom.txt")
         with open(bom, "wb") as fh:
             fh.write(data)
@@ -927,6 +927,12 @@ def _selftest():
                        and all(os.path.join(folder("y4"), left, "antigos") in r[2]
                                and STAGE_PREFIX + "empty" not in r[2]
                                and "nao terminou" not in r[2] for r in ran)))
+
+        # 20. the --overwrite warning is in --help (argparse wraps it: collapse spaces)
+        usage = " ".join(_parser().format_help().split())
+        checks.append(("--help warns that --overwrite replaces or removes any garantias.ics",
+                       "An existing garantias.ics there is replaced, or removed when the "
+                       "run has no calendar to write, even if you made it yourself" in usage))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
