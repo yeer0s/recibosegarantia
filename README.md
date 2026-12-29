@@ -34,8 +34,8 @@
 :fire: ***News*** :fire:
 
 - **[Jul 2026]** First public release — QR decode, validation, guarantee tracking, iCal export
-- **[Jul 2026]** Golden fixtures are the **AT's own four worked examples**, not hand-written ones
-- **[Jul 2026]** Full field model: `I*` continente, `J*` Açores, `K*` Madeira, `L` não sujeito, `M` imposto do selo, `P` retenções — an earlier draft knew only `I*` and mis-reconciled every regional invoice
+- **[Jul 2026]** Golden fixtures are the **AT's own worked examples** (1–4 of the seven in v1.1), not hand-written ones
+- **[Jul 2026]** Full field model: `I*`, `J*`, `K*` three fiscal-space blocks (the region is what `I1`/`J1`/`K1` say; `PT`, `PT-AC`, `PT-MA` assumed when missing), `L` não sujeito, `M` imposto do selo, `P` retenções — an earlier draft knew only `I*` and mis-reconciled every regional invoice
 - **[Jul 2026]** Two guarantee dates per purchase, because DL 84/2021 has two — and the one nobody knows about is the 2-year mark
 - **[Jul 2026]** Companion to [Ao Cêntimo](https://github.com/yeer0s/AoCentimo), the offline IRS engine
 
@@ -178,9 +178,9 @@ All exit `0`. Try it with your Wi-Fi off.
 
 ## Why trust this one
 
-**The golden fixtures were written by the tax authority, not by us.** All four cases in
-`assets/at-examples.json` are transcribed verbatim from section 5 of the AT's QR
-specification. Example 1 spans continente + Açores + Madeira + stamp duty + withholding and
+**The golden fixtures were written by the tax authority, not by us.** The cases in
+`assets/at-examples.json` are examples 1–4 (5.1–5.4) of the seven in section 5 of the AT's QR
+specification v1.1, transcribed verbatim. Example 1 spans continente + Açores + Madeira + stamp duty + withholding and
 reconciles to **€513,600.58** exactly.
 
 That matters because the sibling project [Ao Cêntimo](https://github.com/yeer0s/AoCentimo)
@@ -195,7 +195,7 @@ cannot fail you, and that is the problem.** This one can.
 | **Provenance travels with the value** | A QR field is a transcription; an OCR field is a reading. They never reach the spreadsheet with equal confidence |
 | **Every gap states its direction of error** | The sweep fails if one doesn't |
 
-The reconciliation, verified cent-exact against all four official examples:
+The reconciliation, verified cent-exact against official examples 1–4 (of seven):
 
 ```
 N = Σ(IVA: I4,I6,I8 · J4,J6,J8 · K4,K6,K8) + M (imposto do selo)

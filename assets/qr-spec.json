@@ -1,7 +1,7 @@
 {
   "_meta": {
     "asset": "AT QR-code field specification (Portaria n.o 195/2020)",
-    "source": "Especificacoes Tecnicas Codigo de Barras Bidimensional (Codigo QR), Autoridade Tributaria e Aduaneira, 18 pages",
+    "source": "Especificacoes Tecnicas Codigo de Barras Bidimensional (Codigo QR), Autoridade Tributaria e Aduaneira, versao 1.1, outubro 2020, 20 pages",
     "legal_basis": "Decreto-Lei n.o 28/2019, de 15 de fevereiro, art. 4.o; Portaria n.o 195/2020, de 13 de agosto",
     "as_of": "2026-07-24",
     "extraction_note": "Field names, max lengths and instructions were read from the AT specification document itself, not from a secondary summary. Earlier drafts of this skill used a practitioner blog post and consequently omitted the J*, K*, L, M and P fields entirely, which silently disabled reconciliation for every Azores, Madeira, stamp-duty and withholding invoice.",
@@ -11,7 +11,7 @@
   "separator": "*",
   "pair_separator": ":",
   "order_is_significant": true,
-  "order_note": "Ponto 3 b) of the specification: fields are concatenated in the table order. This parser does not require the order, but a field appearing out of order is a sign the payload was reassembled by something other than a certified program.",
+  "order_note": "Ponto 3 b) of the specification: fields are concatenated in the table order. This parser still accepts any order, but flags CAMPOS_FORA_DE_ORDEM on a QR payload: a field appearing out of order is a sign the payload was reassembled by something other than a certified program.",
 
   "fields": {
     "A":  {"name": "nif_emitente",        "max": 9,  "required": true,  "desc": "NIF do emitente, sem prefixo do pais."},
@@ -22,7 +22,7 @@
     "F":  {"name": "data_documento",      "max": 8,  "required": true,  "desc": "YYYYMMDD. Exactly 8 characters."},
     "G":  {"name": "numero_documento",    "max": 60, "required": true,  "desc": "Identificacao unica do documento."},
     "H":  {"name": "atcud",               "max": 70, "required": true,  "desc": "Codigo unico de documento."},
-    "I1": {"name": "espaco_fiscal_pt",    "max": 5,  "required": false, "desc": "TaxCountryRegion. 'PT' continente. '0' quando o documento nao indica taxa de IVA."},
+    "I1": {"name": "espaco_fiscal_pt",    "max": 5,  "required": true,  "desc": "TaxCountryRegion do bloco I: 'PT', 'PT-AC', 'PT-MA' ou outro pais em duas letras (ex. 'FR', sem verificacao da taxa). '0' quando o documento nao indica taxa de IVA. '0' ou qualquer outro valor com bases ou IVA (I3-I8) diferentes de zero e sinalizado (TAXA_IVA_IMPLAUSIVEL)."},
     "I2": {"name": "base_isenta_pt",      "max": 16, "required": false, "role": "base"},
     "I3": {"name": "base_reduzida_pt",    "max": 16, "required": false, "role": "base"},
     "I4": {"name": "iva_reduzida_pt",     "max": 16, "required": false, "role": "iva"},
@@ -30,7 +30,7 @@
     "I6": {"name": "iva_intermedia_pt",   "max": 16, "required": false, "role": "iva"},
     "I7": {"name": "base_normal_pt",      "max": 16, "required": false, "role": "base"},
     "I8": {"name": "iva_normal_pt",       "max": 16, "required": false, "role": "iva"},
-    "J1": {"name": "espaco_fiscal_ac",    "max": 5,  "required": false, "desc": "PT-AC (Acores)."},
+    "J1": {"name": "espaco_fiscal_ac",    "max": 5,  "required": false, "desc": "TaxCountryRegion do bloco J, com os mesmos valores e avisos de I1 (J3-J8). PT-AC (Acores) assumido se faltar; se faltar e J2-J8 tiver valores diferentes de zero, e sinalizado (ESPACO_FISCAL_EM_FALTA:J1)."},
     "J2": {"name": "base_isenta_ac",      "max": 16, "required": false, "role": "base"},
     "J3": {"name": "base_reduzida_ac",    "max": 16, "required": false, "role": "base"},
     "J4": {"name": "iva_reduzida_ac",     "max": 16, "required": false, "role": "iva"},
@@ -38,7 +38,7 @@
     "J6": {"name": "iva_intermedia_ac",   "max": 16, "required": false, "role": "iva"},
     "J7": {"name": "base_normal_ac",      "max": 16, "required": false, "role": "base"},
     "J8": {"name": "iva_normal_ac",       "max": 16, "required": false, "role": "iva"},
-    "K1": {"name": "espaco_fiscal_ma",    "max": 5,  "required": false, "desc": "PT-MA (Madeira)."},
+    "K1": {"name": "espaco_fiscal_ma",    "max": 5,  "required": false, "desc": "TaxCountryRegion do bloco K, com os mesmos valores e avisos de I1 (K3-K8). PT-MA (Madeira) assumido se faltar; se faltar e K2-K8 tiver valores diferentes de zero, e sinalizado (ESPACO_FISCAL_EM_FALTA:K1)."},
     "K2": {"name": "base_isenta_ma",      "max": 16, "required": false, "role": "base"},
     "K3": {"name": "base_reduzida_ma",    "max": 16, "required": false, "role": "base"},
     "K4": {"name": "iva_reduzida_ma",     "max": 16, "required": false, "role": "iva"},
@@ -60,7 +60,7 @@
     "formula_N": "N = sum(I4,I6,I8, J4,J6,J8, K4,K6,K8) + M",
     "formula_O": "O = sum(I2,I3,I5,I7, J2,J3,J5,J7, K2,K3,K5,K7) + L + N",
     "P_excluded": "Retencoes na fonte are withheld from payment, not added to the document total.",
-    "verified": "Both formulas reproduce all four worked examples in the AT specification exactly, to the cent, including the 513600.58 invoice that spans continente + Acores + Madeira + imposto do selo + retencao."
+    "verified": "Both formulas reproduce examples 1-4 (5.1-5.4) of the seven worked examples in the AT specification v1.1 exactly, to the cent, including the 513600.58 invoice that spans continente + Acores + Madeira + imposto do selo + retencao."
   },
 
   "consumidor_final": "999999990",
@@ -97,12 +97,12 @@
     {
       "gap": "IVA rate legality",
       "modelled": "ratio check only",
-      "direction": "The declared IVA is checked against the declared base for plausibility against the statutory rates, but the correct rate depends on the goods sold, which the QR does not contain. A wrong-but-consistent rate can pass."
+      "direction": "The declared IVA is checked against the declared base for plausibility against the statutory rates, but the correct rate depends on the goods sold, which the QR does not contain. A wrong-but-consistent rate can pass. A block whose region (I1/J1/K1) is a two-letter foreign country gets no ratio check, so any rate passes there. '0' or an unknown region code beside IVA amounts is flagged (TAXA_IVA_IMPLAUSIVEL)."
     },
     {
       "gap": "Field order",
-      "modelled": false,
-      "direction": "Ponto 3 b) requires table order. This parser accepts any order, so a reassembled payload is not detected on that basis alone."
+      "modelled": "flag only (CAMPOS_FORA_DE_ORDEM), source qr",
+      "direction": "Ponto 3 b) requires table order. A payload out of order is flagged for review but still parsed, and its deduction result is unchanged. Unknown and duplicated keys are left out of the comparison and carry their own flags. A payload reassembled in the right order is not detected."
     }
   ]
 }
