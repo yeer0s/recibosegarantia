@@ -224,3 +224,23 @@ __marimo__/
 candidate*.json
 *.local.json
 scratch/
+
+# --- Recibos e Garantia: generated output and receipt photos ----------------
+# Checked by `python scripts/planilha.py --selftest`. Deliberately NOT `*.csv` or
+# `*.json`, which could hide a fixture; the JSON export matches `*.local.json`.
+*.recibos.csv
+*.garantias.csv
+*.revisao.csv
+*.xlsx
+*.ics
+# Photos of receipts (docs/images/ holds only .svg).
+*.jpg
+*.jpeg
+*.png
+*.heic
+# Phones write upper-case extensions, and git patterns are case-sensitive.
+*.JPG
+*.JPEG
+*.PNG
+*.HEIC
+

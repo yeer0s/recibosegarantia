@@ -22,16 +22,26 @@ haircut is guaranteed until 2029 - a legal deadline that does not exist.
 So `kind` defaults to POR_CLASSIFICAR and NO dates are produced until a human
 says what was bought. That is the whole design.
 
-Legal basis, read from the consolidated text of DL 84/2021:
+Legal basis, read from the Diario da Republica text of DL 84/2021 - the original
+act, which is also the text in force: no amendment was recorded when it was
+captured (assets/law/dl-84-2021.md states the date and the method):
   art. 12.o n.o 1  - bens moveis: 3 years from DELIVERY
+  art. 12.o n.o 2  - goods WITH DIGITAL ELEMENTS have their own rule. NOT modelled:
+                     no kind, no dates - only a warning on every movable good
   art. 12.o n.o 3  - bens moveis USADOS: reducible to 18 months by agreement
+  art. 12.o n.o 4  - the 3 years are SUSPENDED from the report of the defect until
+                     the seller restores conformity
   art. 13.o n.o 1  - defect presumed pre-existing for 2 years (burden on seller)
   art. 13.o n.o 3  - ONE year when a used good's period was cut to 18 months
+  art. 23.o n.o 3  - immovables: suspended from the report, while the consumer is
+                     deprived of the use of the property
   art. 23.o n.o 4  - immovables: the presumption covers the WHOLE 10/5-year period
-  art. 17.o n.o 1  - rights lapse 2 years after the defect is communicated
+  art. 17.o n.o 1  - movable goods: rights lapse 2 years after the defect is communicated
+  art. 25.o        - immovables: 3 years (n.o 1), with its own suspensions (n.o 2)
+  art. 17.o n.o 2  - that lapse is SUSPENDED while the good is with the seller for
+                     repair or replacement, and during out-of-court resolution
   art. 12.o n.o 5  - the defect must be reported by a provable means
   preambulo        - NO deadline to report a defect; the DL removed it
-Verbatim text: assets/law/dl-84-2021.md.
   art. 1.o         - scope is goods, immovables, and digital content/services.
                      Ordinary services (repairs, haircuts, consultancy) are OUTSIDE.
 
@@ -58,9 +68,9 @@ KINDS = {
         "presumption_months": 24,
         "presumption_months_if_agreed": 12,
         "basis": "DL 84/2021 art. 12.o n.o 3 - 3 anos, reduzivel a 18 meses "
-                 "POR ACORDO EXPRESSO entre as partes. Sem acordo, valem os 3 anos. "
+                 "POR ACORDO entre as partes. Sem acordo, valem os 3 anos. "
                  "Com acordo, a presuncao passa a 1 ano (art. 13.o n.o 3).",
-        "requires_confirmation": "Houve acordo expresso a reduzir o prazo para 18 meses?",
+        "requires_confirmation": "Houve acordo a reduzir o prazo para 18 meses?",
     },
     "bem_movel_recondicionado": {
         "label": "Bem movel recondicionado",
@@ -117,13 +127,21 @@ PREREQUISITOS = [
     "O comprador tem de ser CONSUMIDOR (pessoa singular, fora da atividade "
     "profissional). Compras empresariais seguem o regime comercial, nao este.",
     "O defeito nao pode resultar de mau uso, desgaste normal, acidente ou "
-    "reparacao por terceiros nao autorizados.",
+    "reparacao por terceiros nao autorizados. (Esta condicao nao consta dos artigos "
+    "do DL 84/2021 capturados neste projeto: confirme-a com o vendedor ou a DECO.)",
     "A comunicacao do defeito ao vendedor deve ser feita por meio suscetivel de "
     "prova - carta, email, formulario com comprovativo (art. 12.o n.o 5). Dentro "
     "do prazo de garantia nao existe prazo para denunciar - o DL 84/2021 "
     "eliminou-o (preambulo) -, mas a prova de o ter feito e essencial.",
-    "Feita a comunicacao, os direitos caducam 2 anos depois (art. 17.o n.o 1). "
-    "Comunicar cedo nao basta: e preciso agir dentro desses 2 anos.",
+    "Feita a comunicacao, os direitos caducam. BEM MOVEL: 2 anos depois "
+    "(art. 17.o n.o 1); o prazo suspende-se enquanto o bem estiver a disposicao do "
+    "profissional para reparacao ou substituicao, ate a conformidade ser reposta e o "
+    "bem lhe ser disponibilizado, e enquanto durar a tentativa de resolucao "
+    "extrajudicial do conflito (art. 17.o n.o 2). IMOVEL: 3 anos depois (art. 25.o "
+    "n.o 1); o prazo suspende-se desde a comunicacao ate a conclusao das operacoes de "
+    "reparacao ou substituicao, e enquanto durar a tentativa de resolucao "
+    "extrajudicial (art. 25.o n.o 2). Comunicar cedo nao basta: e preciso agir dentro "
+    "desse prazo.",
     "Nos primeiros 2 anos presume-se que o defeito ja existia na entrega e cabe "
     "ao VENDEDOR provar o contrario (art. 13.o n.o 1). Depois disso, a prova passa "
     "a ser sua. Excecoes: 1 ano num bem usado cujo prazo foi reduzido por acordo "
@@ -131,6 +149,28 @@ PREREQUISITOS = [
     "O prazo conta da ENTREGA do bem, nao da data da fatura. Se comprou online "
     "ou por encomenda, use a data de entrega efetiva.",
 ]
+
+
+# The statute stops the clock in the cases below, and nothing here can know
+# whether that happened: a guarantee may end LATER than the date printed.
+SUSPENSAO_MOVEL = (
+    "A data de fim da garantia NAO conta com suspensoes. O prazo suspende-se desde "
+    "a comunicacao da falta de conformidade ate a reposicao da conformidade pelo "
+    "profissional, devendo o consumidor por o bem a disposicao do profissional sem "
+    "demora injustificada (art. 12.o n.o 4). Se o prazo esteve suspenso, termina "
+    "mais tarde do que a data indicada.")
+SUSPENSAO_IMOVEL = (
+    "As datas de fim NAO contam com suspensoes. O prazo suspende-se a partir da "
+    "data da comunicacao da falta de conformidade ao profissional e durante o "
+    "periodo em que o consumidor estiver privado do uso do bem (art. 23.o n.o 3).")
+# Art. 12.o n.o 2. Warned about, never computed.
+ELEMENTOS_DIGITAIS = (
+    "Bens com ELEMENTOS DIGITAIS tem regra propria (art. 12.o n.o 2): 3 anos a "
+    "contar da entrega quando o conteudo ou servico digital e fornecido num unico "
+    "ato ou de forma continua durante um periodo ate 3 anos; todo o periodo do "
+    "contrato quando o fornecimento continuo dura mais de 3 anos. Esta skill NAO "
+    "modela essa regra nem calcula essas datas - se for o caso, confirme o prazo "
+    "com o vendedor ou a DECO.")
 
 
 def _plus_months(d, months):
@@ -150,7 +190,7 @@ def _plus_months(d, months):
     raise ValueError("unreachable")
 
 
-def compute(delivery, kind="por_classificar", reduced_agreed=False,
+def compute(delivery, kind="por_classificar", reduced_agreed=None,
             date_is_invoice_date=False):
     """Guarantee milestones. Returns a dict that is honest about what it lacks.
 
@@ -158,6 +198,11 @@ def compute(delivery, kind="por_classificar", reduced_agreed=False,
     pass it with date_is_invoice_date=True and the result says so - for an
     online order those differ and the difference is the consumer's, not ours,
     to absorb silently.
+
+    `reduced_agreed` matters only for a used good: True = the parties agreed to
+    cut the period to 18 months, False = they did not, None = NOBODY ANSWERED.
+    None computes the 3 years (the rule without an agreement) and returns the
+    question in `requer_confirmacao` instead of pretending it was answered.
     """
     spec = KINDS.get(kind)
     if spec is None:
@@ -173,15 +218,15 @@ def compute(delivery, kind="por_classificar", reduced_agreed=False,
         "presuncao_termina": None,
         "garantia_termina": None,
     }
+    if spec.get("unsupported"):
+        out["avisos"].append(spec["unsupported"])
+        return out
+
     if date_is_invoice_date:
         out["avisos"].append(
             "Prazos calculados a partir da DATA DA FATURA porque a data de "
             "entrega nao foi indicada. O DL 84/2021 conta da entrega; se o bem "
             "chegou mais tarde, os prazos reais terminam mais tarde.")
-
-    if spec.get("unsupported"):
-        out["avisos"].append(spec["unsupported"])
-        return out
 
     months = spec["liability_months"]
     presumption, presumption_basis = spec["presumption_months"], "art. 13.o n.o 1"
@@ -193,11 +238,18 @@ def compute(delivery, kind="por_classificar", reduced_agreed=False,
         presumption, presumption_basis = (spec["presumption_months_if_agreed"],
                                           "art. 13.o n.o 3")
         out["avisos"].append(
-            "Prazo reduzido a 18 meses por acordo expresso (art. 12.o n.o 3). "
+            "Prazo reduzido a 18 meses por acordo (art. 12.o n.o 3). "
             "Sem esse acordo seriam 3 anos. Com o acordo, a presuncao de que o "
             "defeito ja existia dura 1 ano, nao 2 (art. 13.o n.o 3). Se o bem foi "
             "anunciado como RECONDICIONADO, a reducao nao vale e mantem-se 3 anos "
             "e 2 anos - classifique-o como recondicionado.")
+    elif kind == "bem_movel_usado" and reduced_agreed is None:
+        out["requer_confirmacao"] = spec["requires_confirmation"]
+        out["avisos"].append(
+            "POR CONFIRMAR: %s Estas datas assumem que NAO houve acordo (3 anos; "
+            "presuncao de 2 anos). Se houve, a garantia termina aos 18 meses "
+            "(art. 12.o n.o 3) e a presuncao ao fim de 1 ano (art. 13.o n.o 3)."
+            % spec["requires_confirmation"])
     if kind == "bem_imovel":
         out["garantia_termina_estrutural"] = _plus_months(delivery, 120).isoformat()
         out["garantia_termina_outros"] = _plus_months(delivery, 60).isoformat()
@@ -208,9 +260,13 @@ def compute(delivery, kind="por_classificar", reduced_agreed=False,
             "5 anos para os restantes defeitos (art. 23.o n.o 1). Durante TODO "
             "esse prazo presume-se que o defeito ja existia na entrega - a prova "
             "nao passa para si ao fim de 2 anos (art. 23.o n.o 4).")
+        out["avisos"].append(SUSPENSAO_IMOVEL)
 
     if months:
         out["garantia_termina"] = _plus_months(delivery, months).isoformat()
+    if kind.startswith("bem_movel"):
+        out["avisos"].append(SUSPENSAO_MOVEL)
+        out["avisos"].append(ELEMENTOS_DIGITAIS)
     if presumption:
         out["presuncao_termina"] = _plus_months(delivery, presumption).isoformat()
         out["avisos"].append(
@@ -222,6 +278,10 @@ def compute(delivery, kind="por_classificar", reduced_agreed=False,
 
 
 def _ical_escape(t):
+    # A bare CR ends a line for many readers, so what follows it could pose as a
+    # calendar property. Other control characters are not allowed in TEXT.
+    t = t.replace("\r\n", "\n").replace("\r", "\n")
+    t = "".join(c for c in t if c in "\n\t" or (ord(c) >= 32 and ord(c) != 127))
     return (t.replace("\\", "\\\\").replace(";", r"\;")
              .replace(",", r"\,").replace("\n", r"\n"))
 
@@ -231,12 +291,16 @@ def to_ical(rows, reminder_days=30, prodid="-//recibosegarantia//PT//EN"):
 
     The presumption expiry is the one nobody knows about and the one worth a
     reminder: rights do not end there, but the burden of proof moves.
+
+    Each event sits `reminder_days` BEFORE its deadline, so the text refers to
+    "a data limite", never to the day the event is shown.
     """
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:" + prodid,
              "CALSCALE:GREGORIAN", "METHOD:PUBLISH"]
     n = 0
+    seen_uids = {}
     for r in rows:
-        g, desc = r.get("garantia") or {}, r.get("descricao", "compra")
+        g, desc = r.get("garantia") or {}, r.get("descricao") or "compra"
         if g.get("tipo") == "bem_imovel":
             # Two guarantee ends, and the 10-year one covers ONLY structural
             # elements (art. 23.o n.o 1). Until v1.0.2 only the 10-year date was
@@ -247,23 +311,43 @@ def to_ical(rows, reminder_days=30, prodid="-//recibosegarantia//PT//EN"):
                  "Fim da garantia legal - defeitos NAO estruturais",
                  "Termina a responsabilidade do vendedor pelas faltas de "
                  "conformidade que nao sejam de elementos construtivos "
-                 "estruturais (DL 84/2021 art. 23.o n.o 1 b)). Ate aqui "
-                 "presume-se que o defeito ja existia na entrega (art. 23.o n.o 4)."),
+                 "estruturais (DL 84/2021 art. 23.o n.o 1 b)). Ate a data limite "
+                 "presume-se que o defeito ja existia na entrega (art. 23.o n.o 4). "
+                 "A data nao conta com suspensoes: o prazo suspende-se a partir "
+                 "da comunicacao da falta de conformidade e enquanto estiver "
+                 "privado do uso do bem (art. 23.o n.o 3)."),
                 ("garantia_termina_estrutural",
                  "Fim da garantia legal - elementos estruturais",
                  "Termina a responsabilidade do vendedor por faltas de conformidade "
                  "de elementos construtivos estruturais (DL 84/2021 art. 23.o "
-                 "n.o 1 a)). Depois desta data nao ha garantia legal."),
+                 "n.o 1 a)). Depois da data limite nao ha garantia legal, salvo se o "
+                 "prazo esteve suspenso ou o imovel foi substituido. O prazo "
+                 "suspende-se a partir da comunicacao da falta de conformidade e "
+                 "enquanto estiver privado do uso do bem (art. 23.o n.o 3). Havendo "
+                 "substituicao do imovel, o profissional e responsavel por qualquer "
+                 "falta de conformidade que ocorra no bem sucedaneo, nos termos do "
+                 "n.o 1 (art. 23.o n.o 2)."),
             )
         else:
             events = (
                 ("presuncao_termina", "Fim da presuncao (prova passa a ser sua)",
-                 "Ate esta data o vendedor tinha de provar que o defeito nao existia "
-                 "na entrega. A partir de agora a prova e sua. Se o bem tem defeito, "
-                 "comunique JA, por escrito e com comprovativo."),
+                 "Ate a data limite o vendedor tem de provar que o defeito nao existia "
+                 "na entrega, salvo se isso for incompativel com a natureza do bem ou "
+                 "do defeito. Depois da data limite a prova e sua (DL 84/2021 art. "
+                 "13.o). Se o bem tem defeito, comunique JA, por escrito e com "
+                 "comprovativo."),
                 ("garantia_termina", "Fim da garantia legal",
                  "Termina a responsabilidade do vendedor por falta de conformidade "
-                 "(DL 84/2021 art. 12.o). Depois desta data nao ha garantia legal."),
+                 "(DL 84/2021 art. 12.o). Depois da data limite nao ha garantia legal, "
+                 "salvo se o prazo esteve suspenso ou o bem foi reparado ou "
+                 "substituido. O prazo suspende-se desde a comunicacao da falta de "
+                 "conformidade ate a reposicao da conformidade pelo profissional "
+                 "(art. 12.o n.o 4). Em caso de reparacao, o bem reparado beneficia "
+                 "de um prazo de garantia adicional de seis meses por cada "
+                 "reparacao, ate ao limite de quatro reparacoes (art. 18.o n.o 4). "
+                 "Havendo substituicao do bem, o profissional e responsavel por "
+                 "qualquer falta de conformidade que ocorra no bem sucedaneo, nos "
+                 "termos do art. 12.o (art. 18.o n.o 6)."),
             )
         for key, title, body in events:
             when = g.get(key)
@@ -272,8 +356,27 @@ def to_ical(rows, reminder_days=30, prodid="-//recibosegarantia//PT//EN"):
             n += 1
             due = date.fromisoformat(when)
             start = due - timedelta(days=reminder_days)
-            uid = "%s-%s-%s@recibosegarantia" % (
-                r.get("atcud", "sem-atcud").replace(" ", ""), key, when)
+            title += " em " + when
+            if g.get("requer_confirmacao"):
+                title += " (POR CONFIRMAR)"
+                body = ("POR CONFIRMAR: %s Se sim, a garantia termina aos 18 meses "
+                        "(art. 12.o n.o 3) e a presuncao ao fim de 1 ano (art. 13.o "
+                        "n.o 3), antes das datas deste calendario.\n%s"
+                        % (g["requer_confirmacao"], body))
+            if g.get("data_e_estimada"):
+                title += " (DATA ESTIMADA)"
+                body = ("ATENCAO - DATA ESTIMADA: contada da data da fatura, porque "
+                        "a data de entrega nao foi indicada. O prazo conta da "
+                        "ENTREGA; se o bem chegou depois, termina mais tarde.\n"
+                        + body)
+            # `atcud` may be None, and two purchases on one invoice share it: with
+            # duplicate UIDs a calendar keeps only one of the events.
+            uid = "%s-%s-%s" % (
+                str(r.get("atcud") or "sem-atcud").replace(" ", ""), key, when)
+            seen_uids[uid] = seen_uids.get(uid, 0) + 1
+            if seen_uids[uid] > 1:
+                uid += "-%d" % seen_uids[uid]
+            uid += "@recibosegarantia"
             lines += [
                 "BEGIN:VEVENT",
                 "UID:" + _ical_escape(uid),
@@ -348,6 +451,13 @@ def _selftest():
         ("invoice-date substitution is disclosed",
          any("DATA DA FATURA" in a for a in
              compute(d, "bem_movel_novo", date_is_invoice_date=True)["avisos"])),
+        # INTENT: code says "Prazos calculados a partir da DATA DA FATURA" for
+        # kinds with no dates; the check expects silence; opened spec: the capture,
+        # art. 1.o, does not cover ordinary services; intended behaviour is to
+        # claim no calculation that was not made, per this module's docstring.
+        ("no dates, so no claim that dates were calculated",
+         not any("DATA DA FATURA" in a for k in KINDS if KINDS[k].get("unsupported")
+                 for a in compute(d, k, date_is_invoice_date=True)["avisos"])),
         ("presumption warning names the shift",
          any("prova passa a ser sua" in a for a in
              compute(d, "bem_movel_novo")["avisos"])),
@@ -369,6 +479,41 @@ def _selftest():
         ("31 Jan + 1 month clamps to 28/29 Feb",
          _plus_months(date(2026, 1, 31), 1) == date(2026, 2, 28)),
         ("7 prerequisites presented", len(PREREQUISITOS) == 7),
+        # INTENT: code tells every buyer rights lapse 2 years after the report; the
+        # check expects 3 for immovables. DL 84/2021 art. 17.o n.o 1: "Os direitos
+        # atribuidos ao consumidor nos termos do artigo 15.o caducam decorridos dois
+        # anos a contar da data da comunicacao da falta de conformidade." art. 25.o
+        # n.o 1: "Os direitos atribuidos ao consumidor nos termos do artigo anterior
+        # caducam decorridos tres anos a contar da data da comunicacao da falta de
+        # conformidade." Intended behaviour is each period for its own goods, per
+        # those articles.
+        ("immovables lapse 3 years after the report, movable goods 2",
+         any("BEM MOVEL: 2 anos depois (art. 17.o n.o 1)" in p
+             and "IMOVEL: 3 anos depois (art. 25.o n.o 1)" in p
+             and "(art. 25.o n.o 2)" in p for p in PREREQUISITOS)),
+        ("the 2-year lapse names its suspension (art. 17.o n.o 2)",
+         any("art. 17.o n.o 1" in p and "art. 17.o n.o 2" in p and "suspende-se" in p
+             for p in PREREQUISITOS)),
+        ("used good, nobody answered: the agreement question is returned",
+         "18 meses" in compute(d, "bem_movel_usado").get("requer_confirmacao", "")
+         and any(a.startswith("POR CONFIRMAR") for a in
+                 compute(d, "bem_movel_usado")["avisos"])
+         and compute(d, "bem_movel_usado")["garantia_termina"] == "2029-02-14"),
+        ("used good, answered either way: the question is not repeated",
+         "requer_confirmacao" not in compute(d, "bem_movel_usado", reduced_agreed=True)
+         and "requer_confirmacao" not in compute(d, "bem_movel_usado",
+                                                 reduced_agreed=False)),
+        ("movable good: the end date warns about suspension (art. 12.o n.o 4)",
+         all(any("art. 12.o n.o 4" in a and "suspende-se" in a
+                 for a in compute(d, k)["avisos"])
+             for k in ("bem_movel_novo", "bem_movel_usado", "bem_movel_recondicionado"))),
+        ("imovel: the end dates warn about suspension (art. 23.o n.o 3)",
+         any("art. 23.o n.o 3" in a and "suspende-se" in a
+             for a in compute(d, "bem_imovel")["avisos"])),
+        ("movable good: digital elements are warned about, never computed",
+         all(any("art. 12.o n.o 2" in a and "NAO" in a for a in compute(d, k)["avisos"])
+             for k in ("bem_movel_novo", "bem_movel_usado", "bem_movel_recondicionado"))
+         and "bem_com_elementos_digitais" not in KINDS and len(KINDS) == 7),
     ]
     for name, ok in checks:
         failed += 0 if ok else 1
@@ -382,7 +527,90 @@ def _selftest():
             {"descricao": "Corte de cabelo", "atcud": "AAAA1111-9",
              "garantia": compute(d, "servico")}]
     ics, n = to_ical(rows)
+    # Folded lines (RFC 5545) split words anywhere; unfold before reading text.
+    text = ics.replace("\r\n ", "")
+    twin = dict(rows[0], descricao="Telemovel")          # same invoice, same ATCUD
+    twin_ics, twin_n = to_ical([rows[0], twin])
+    twin_uids = [l for l in twin_ics.replace("\r\n ", "").split("\r\n")
+                 if l.startswith("UID:")]
+    no_atcud = {"descricao": "Radio", "atcud": None,
+                "garantia": compute(d, "bem_movel_novo")}
+    est_text = to_ical([dict(rows[0], garantia=compute(
+        d, "bem_movel_novo", date_is_invoice_date=True))])[0].replace("\r\n ", "")
+    imovel_text = to_ical([{"descricao": "Apartamento", "atcud": "BBBB2222-1",
+                            "garantia": compute(d, "bem_imovel")}])[0].replace("\r\n ", "")
+    used_text = to_ical([dict(rows[0], garantia=compute(d, "bem_movel_usado"))]
+                        )[0].replace("\r\n ", "")
+    agreed_text = to_ical([dict(rows[0], garantia=compute(
+        d, "bem_movel_usado", reduced_agreed=True))])[0].replace("\r\n ", "")
+    hostile = to_ical([dict(rows[0], descricao="Radio\rATTACH:x\r\nX-A:1\x07")]
+                      )[0].replace("\r\n ", "")
+    hostile_lines = hostile.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     ical_checks = [
+        # INTENT: code lets a bare CR through, so text after it starts a line; the
+        # check expects one escaped line; RFC 5545 was not opened, the rule is the
+        # one _ical_escape already applies to LF; intended behaviour is that no
+        # receipt or description text can start a calendar line.
+        ("a CR in the description cannot start a calendar line",
+         "\x07" not in hostile and hostile.count("\r") == hostile.count("\r\n")
+         and not [l for l in hostile_lines if l.startswith(("ATTACH", "X-A", "\\nX-A"))]
+         and "Radio\\nATTACH:x\\nX-A:1" in hostile),
+        # INTENT: code says "a partir de agora a prova e sua" in an event shown 30
+        # days early; the check expects the deadline to be named; capture art. 13.o
+        # n.os 1 and 4 say the burden moves once the term has run; intended
+        # behaviour is that wording, per that article.
+        ("a reminder shown 30 days early does not say the burden has moved",
+         "A partir de agora" not in text
+         and "Depois da data limite a prova e sua" in text
+         and "SUMMARY:Fim da presuncao (prova passa a ser sua) em 2028-02-14 - Portatil"
+         in text),
+        # INTENT: code exports 3-year events for a used good without the open
+        # question; the check expects it in both events; capture art. 12.o n.o 3
+        # and 13.o n.o 3 give shorter terms under an agreement; intended behaviour
+        # is to show the question, per those articles.
+        ("used good, nobody answered: both events carry the question",
+         used_text.count("DESCRIPTION:POR CONFIRMAR: Houve acordo") == 2
+         and "POR CONFIRMAR" not in agreed_text and "POR CONFIRMAR" not in text),
+        ("two rows with one ATCUD still get four distinct UIDs",
+         twin_n == 4 and len(twin_uids) == 4 and len(set(twin_uids)) == 4),
+        ("atcud=None does not crash the export",
+         not _raises(lambda: to_ical([no_atcud])) and to_ical([no_atcud])[1] == 2
+         and "UID:sem-atcud-" in to_ical([no_atcud])[0]),
+        ("an estimated date is announced inside the event",
+         est_text.count("DATA ESTIMADA: contada da data da fatura") == 2
+         and est_text.count("(DATA ESTIMADA) - Portatil") >= 2
+         and "DATA ESTIMADA" not in text),
+        ("'no guarantee after this date' names the suspension (art. 12.o n.o 4)",
+         "nao ha garantia legal\\, salvo se o prazo esteve suspenso" in text
+         and "(art. 12.o n.o 4)" in text),
+        ("imovel: both ends name the suspension (art. 23.o n.o 3)",
+         imovel_text.count("(art. 23.o n.o 3)") == 2),
+        # INTENT: code says only a suspension moves the end; the check expects the
+        # repair too; DL 84/2021 art. 18.o n.o 4 (Diario da Republica, opened
+        # 2026-12-29) says "Em caso de reparação, o bem reparado beneficia de um
+        # prazo de garantia adicional de seis meses por cada reparação até ao limite
+        # de quatro reparações"; intended behaviour is to say so and compute
+        # nothing, per that article.
+        ("movable good: the end names the 6 months per repair (art. 18.o n.o 4)",
+         "adicional de seis meses por cada reparacao\\, ate ao limite de quatro "
+         "reparacoes (art. 18.o n.o 4)" in text),
+        # INTENT: code says nothing about a replaced good; the check expects it
+        # named; DL 84/2021 art. 18.o n.o 6 (Diario da Republica, opened
+        # 2026-12-29) says "Havendo substituição do bem, o profissional é
+        # responsável por qualquer falta de conformidade que ocorra no bem
+        # sucedâneo, nos termos do disposto no artigo 12.º"; intended behaviour is
+        # to say so and compute nothing, per that article.
+        ("movable good: the end names the replacement (art. 18.o n.o 6)",
+         "ou o bem foi reparado ou substituido" in text
+         and "nos termos do art. 12.o (art. 18.o n.o 6)" in text),
+        # INTENT: same defect for immovables, which art. 18.o does not reach; art.
+        # 23.o n.o 2 says "Havendo substituição do bem imóvel, o profissional é
+        # responsável por qualquer falta de conformidade que ocorra no bem sucedâneo,
+        # nos termos do disposto no número anterior"; intended behaviour is to name
+        # the replacement, per that article.
+        ("imovel: the structural end names the replacement (art. 23.o n.o 2), not art. 18.o",
+         "bem sucedaneo\\, nos termos do n.o 1 (art. 23.o n.o 2)" in imovel_text
+         and "art. 18.o" not in imovel_text and "art. 23.o" not in text),
         ("two events for the good, none for the service", n == 2),
         ("valid envelope", ics.startswith("BEGIN:VCALENDAR") and
          ics.rstrip().endswith("END:VCALENDAR")),

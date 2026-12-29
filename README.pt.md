@@ -17,14 +17,14 @@
 </p>
 
 <h3 align="center">
-  Fotografa o talão.<br>
+  Lê o QR do talão.<br>
   Fica estruturado, validado, avisado.<br>
   Nada sai da tua máquina.
 </h3>
 
 <p align="center">
-  <b>Captura, validação e controlo de garantias de recibos, offline.</b><br>
-  Descodifica o código QR obrigatório · reconcilia contra os exemplos da própria<br>
+  <b>Validação de recibos e controlo de garantias, offline.</b><br>
+  Interpreta o texto do código QR obrigatório · reconcilia contra os exemplos da própria<br>
   Autoridade Tributária · diz-te quando a garantia acaba mesmo.<br>
   <sub><a href="README.md">🇬🇧 Read in English</a></sub>
 </p>
@@ -72,8 +72,8 @@ servidor de outra pessoa.
 
 Desde a **Portaria n.º 195/2020** todas as faturas portuguesas levam um código QR com os
 campos em *dados estruturados* — NIFs, data, número, ATCUD, decomposição de IVA, totais.
-Descodificar é local, imediato e **não pode alucinar**. O OCR é o recurso para talões
-anteriores a 2022 e papel térmico desbotado, nunca o caminho principal.
+Interpretar esse texto é local, imediato e **não pode alucinar**. Não há OCR: talões
+anteriores a 2022 e papel térmico desbotado não são suportados.
 
 ## As duas coisas que se recusa a fazer
 
@@ -95,13 +95,15 @@ pára em vez de produzir números confiantes e errados.
   <img src="docs/images/garantia.svg" alt="duas datas de garantia" width=88%>
 </p>
 
-Verificado contra o texto consolidado do **DL 84/2021**, porque "dois anos" é a resposta
-habitual e está **errada para Portugal**:
+Verificado contra o texto do **DL 84/2021** no Diário da República — o ato original, que
+continua em vigor, sem alterações registadas à data da captura
+([`assets/law/dl-84-2021.md`](assets/law/dl-84-2021.md)). "Dois anos" é a resposta habitual
+e está **errada para Portugal**:
 
 | Tipo | Responsabilidade | Presunção | Artigo |
 |---|---|---|---|
 | Bem móvel novo | **3 anos** | 2 anos | 12.º n.º 1 · 13.º n.º 1 |
-| Bem móvel usado | 3 anos, reduzível a **18 meses** por acordo expresso | 2 anos; **1 ano** se reduzido a 18 meses | 12.º n.º 3 · 13.º n.º 3 |
+| Bem móvel usado | 3 anos, reduzível a **18 meses** por acordo entre as partes | 2 anos; **1 ano** se reduzido a 18 meses | 12.º n.º 3 · 13.º n.º 3 |
 | Recondicionado | 3 anos, menção obrigatória na fatura | 2 anos | 12.º |
 | Bem imóvel | 10 anos estrutural / 5 anos restantes | **todo o prazo** | 23.º n.os 1 e 4 |
 | **Serviço comum** | **fora do âmbito do DL 84/2021** | — | 1.º |
@@ -111,8 +113,19 @@ entrega. Dos 2 aos 3 continuas a ter direitos, mas a prova passa a ser **tua** �
 recibo, uma posição materialmente mais fraca. É por isso que o calendário emite **dois**
 eventos por compra.
 
-**Não há prazo para denunciar o defeito** (o DL eliminou-o — preâmbulo; o art. 12.º n.º 5 só exige um meio que faça prova) — mas depois de
-denunciares, os direitos caducam **2 anos** depois (art. 17.º n.º 1).
+Dentro do prazo de garantia **não há prazo para denunciar o defeito** (o DL eliminou-o —
+preâmbulo; o art. 12.º n.º 5 só exige um meio que faça prova) — mas depois de denunciares,
+os direitos sobre **bens móveis** caducam **2 anos** depois (art. 17.º n.º 1), prazo que se
+suspende enquanto o bem estiver com o profissional para reparação ou substituição e durante
+a tentativa de resolução extrajudicial do conflito (art. 17.º n.º 2). Num **imóvel** são
+**3 anos** (art. 25.º n.º 1), suspensos desde a denúncia até à conclusão da reparação ou
+substituição e durante a tentativa de resolução extrajudicial (art. 25.º n.º 2).
+
+**Nenhuma data aqui conta com suspensões, por isso a garantia pode acabar mais tarde.** O
+prazo suspende-se desde a comunicação da falta de conformidade até à reposição da
+conformidade pelo profissional (art. 12.º n.º 4; nos imóveis, a partir da comunicação e
+enquanto estiveres privado do uso do bem, art. 23.º n.º 3). Os **bens com elementos
+digitais** têm regra própria (art. 12.º n.º 2): a ferramenta avisa, não a calcula.
 
 **Pendente: o direito à reparação da UE.** A Diretiva (UE) 2024/1799 acrescenta um n.º 2-A
 ao artigo 10 da Diretiva (UE) 2019/771: se a conformidade for reposta por reparação, o
@@ -132,15 +145,37 @@ git clone https://github.com/yeer0s/recibosegarantia.git
 cp -r recibosegarantia ~/.claude/skills/recibos-e-garantia
 ```
 
+## Como correr
+
+Os scripts recebem o **texto** do QR, não uma fotografia: lê o código com um leitor de QR
+qualquer e guarda o texto (começa por `A:`) num ficheiro UTF-8.
+
+```bash
+# descodifica + valida -> folhas e JSON; sem datas de garantia até dizeres o que compraste
+python scripts/recibos.py --year 2026 --payload-file scratch/talao.txt --out scratch/saida
+
+# lê os sete pré-requisitos de uma reclamação de garantia
+python scripts/recibos.py --prerequisites
+
+# dizes o que foi e quando chegou, e aceitas os pré-requisitos
+python scripts/recibos.py --year 2026 --payload-file scratch/talao.txt --out scratch/saida-portatil \
+    --kind bem_movel_novo --delivery 2026-02-20 --ack-prerequisites
+```
+
+Sem `--delivery` usa-se a data da fatura e todas as datas ficam marcadas como
+**estimadas**. Todas as opções e valores de `--kind` estão em
+[SKILL.md](SKILL.md#running-it).
+
 ## Verifica tu mesmo, em 30 segundos
 
 ```bash
 cd recibosegarantia
-python scripts/fatura.py --selftest        # exemplos da AT + 22 casos adversariais
+python scripts/fatura.py --selftest        # exemplos da AT + 28 casos adversariais
 python scripts/garantia.py --selftest      # prazos DL 84/2021 + iCal RFC 5545
-python scripts/planilha.py --selftest      # três folhas, fallback CSV
+python scripts/planilha.py --selftest      # três folhas, fallback CSV, sem fórmulas
+python scripts/recibos.py --selftest       # o percurso completo, numa pasta temporária
 python scripts/offline_audit.py --selftest # provar que a auditoria consegue falhar
-python scripts/sweep.py                    # 61 verificações
+python scripts/sweep.py                    # 62 verificações
 ```
 
 Todos saem com `0`. Experimenta com o Wi-Fi desligado.
@@ -185,7 +220,10 @@ do selo ou com retenção, além de tratar `N` como só IVA quando é IVA **mais
 | `REVISAO` | tudo o que foi sinalizado — para as linhas partidas não se esconderem entre as boas |
 
 Mais `garantias.ics` (RFC 5545, dois eventos por compra, 30 dias de antecedência, alarme) e
-um JSON que o [Ao Cêntimo](https://github.com/yeer0s/AoCentimo) importa diretamente.
+`recibos.local.json`, um JSON com todos os registos validados, pensado como entrada para o
+[Ao Cêntimo](https://github.com/yeer0s/AoCentimo) (esse importador não é testado a partir
+deste repositório). Nada do que vem de um recibo é escrito como fórmula de folha de
+cálculo, e todos estes nomes de ficheiro estão no `.gitignore`.
 
 ## ⚠️ Não é aconselhamento fiscal nem jurídico
 
@@ -226,8 +264,8 @@ Por ordem de valor:
 
 1. **Um número ou uma citação errada** — um prazo, artigo ou semântica de campo que
    contradiga a fonte que cita. A coisa mais valiosa que podes enviar.
-2. **OCR para talões sem código QR** — anteriores a 2022 e térmicos desbotados, hoje só por
-   introdução manual.
+2. **Ler imagens** — o próprio código QR, e OCR para talões sem ele (anteriores a 2022 e
+   térmicos desbotados). Hoje nada disto é suportado.
 3. **Estado do documento `F`/`S`/`R`** — a consequência para a dedução não está estabelecida
    a partir de fonte primária, por isso são sinalizados e nunca confiados.
 4. **Autenticidade do QR** — `Q`/`R` são lidos e nunca verificados.

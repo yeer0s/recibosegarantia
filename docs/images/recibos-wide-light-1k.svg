@@ -8,7 +8,7 @@
       <line x1="18" y1="74" x2="48" y2="74" stroke="#5c6b66" stroke-width="5" stroke-linecap="round"/>
     </g>
     <text x="228" y="118" font-size="72" font-weight="700" fill="#12211d" letter-spacing="-1.5">Recibos <tspan fill="#0f9b7a">e</tspan> Garantia</text>
-    <text x="230" y="163" font-size="24" font-weight="500" fill="#5c6b66" letter-spacing="4.5">FOTOGRAFA &#183; VALIDA &#183; AVISA</text>
+    <text x="230" y="163" font-size="24" font-weight="500" fill="#5c6b66" letter-spacing="4.5">L&#202; O QR &#183; VALIDA &#183; AVISA</text>
     <text x="232" y="205" font-size="21" font-weight="600" fill="#0f9b7a" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace">QR &#8594; XLSX &#8594; iCal</text>
   </g>
 </svg>

@@ -75,17 +75,20 @@ def corpus_checks():
 def engine_checks():
     sys.path.insert(0, HERE)
     buf = io.StringIO()
-    import fatura, garantia, planilha, offline_audit
+    import fatura, garantia, planilha, offline_audit, recibos
     with contextlib.redirect_stdout(buf):
         rc_f = fatura._selftest()
         rc_g = garantia._selftest()
         rc_p = planilha._selftest()
+        rc_r = recibos._selftest()
         rc_a = offline_audit.selftest()
         clean_audit = not offline_audit.audit(HERE)
     check("engine-fatura-selftest", rc_f == 0,
           "AT examples + adversarial corpus + scope checks")
     check("engine-garantia-selftest", rc_g == 0, "DL 84/2021 periods + iCal")
     check("engine-planilha-selftest", rc_p == 0, "three sheets, flags visible")
+    check("engine-recibos-selftest", rc_r == 0,
+          "one command: payload -> sheets + garantias.ics + JSON sidecar")
     check("offline-audit", clean_audit, "no network/subprocess/eval surface")
     check("offline-audit-selftest", rc_a == 0, "the audit was proven able to fail")
 
@@ -117,7 +120,7 @@ def law_checks():
     check("law-presuncao-2-anos", k["bem_movel_novo"]["presumption_months"] == 24,
           "art. 13.o n.o 1 - the date most people do not know about")
     check("law-usado-18-meses", k["bem_movel_usado"]["liability_months_if_agreed"] == 18,
-          "art. 12.o n.o 3, only by express agreement")
+          "art. 12.o n.o 3, only by agreement between the parties")
     check("law-usado-acordo-presuncao-1-ano",
           k["bem_movel_usado"]["presumption_months_if_agreed"] == 12,
           "art. 13.o n.o 3 - with the 18-month agreement the presumption is 1 year")
@@ -139,10 +142,10 @@ def law_checks():
               parts[1].rstrip("\n").encode("utf-8")).hexdigest()[:16],
           "assets/law/dl-84-2021.md matches its recorded digest"
           if m else "NO DIGEST FOUND (check cannot run)")
-    missing = [a for a in ("1.º", "12.º", "13.º", "17.º", "23.º")
+    missing = [a for a in ("1.º", "12.º", "13.º", "17.º", "18.º", "23.º", "25.º")
                if "### Artigo %s " % a not in lei]
     check("law-articles-captured", not missing,
-          "arts. 1.º, 12.º, 13.º, 17.º, 23.º" if not missing else "MISSING %s" % missing)
+          "arts. 1.º, 12.º, 13.º, 17.º, 18.º, 23.º, 25.º" if not missing else "MISSING %s" % missing)
     anchors = {
         "law-movel-3-anos": "no prazo de três anos a contar da entrega do bem",
         "law-presuncao-2-anos": "num prazo de dois anos a contar da data de entrega",
@@ -152,6 +155,8 @@ def law_checks():
         "law-imovel-presuncao-todo-o-prazo":
             "se manifeste no prazo referido no n.º 1 presume-se existente aquando da entrega do bem imóvel",
         "caducidade-2-anos": "caducam decorridos dois anos a contar da data da comunicação",
+        "reparacao-6-meses": "prazo de garantia adicional de seis meses por cada reparação",
+        "caducidade-imovel-3-anos": "caducam decorridos três anos a contar da data da comunicação",
         "sem-prazo-de-denuncia": "Eliminou-se ainda a obrigação que pendia sobre o consumidor de denunciar o defeito",
     }
     absent = [n for n, a in anchors.items() if a not in lei]
@@ -203,8 +208,9 @@ def doc_checks():
             continue
         t = open(p, encoding="utf-8").read()
         claimed = set(re.findall(r"(\d+)\s+(?:checks|verifica)", t))
-        check("doc-check-count:" + f, all(int(c) == total for c in claimed),
-              "documents %d checks" % total if all(int(c) == total for c in claimed)
+        # No number found is a failure too: an empty set used to pass.
+        ok = claimed == {str(total)}
+        check("doc-check-count:" + f, ok, "documents %d checks" % total if ok
               else "claims %s, this run has %d" % (sorted(claimed), total))
 
 

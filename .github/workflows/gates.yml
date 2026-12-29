@@ -9,9 +9,13 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    # Monthly. Statutory periods and QR field semantics rot without a single
-    # line of this repo changing; a scheduled run turns silent decay into a
-    # visible red build.
+    # Monthly. What this run CAN catch: the repo no longer agreeing with its
+    # own captures (assets/law/dl-84-2021.md, assets/at-examples.json) on a
+    # newer runner image or Python patch release. What it CANNOT catch: the
+    # law or the AT specification changing. Nothing here fetches either one -
+    # the gates are offline by design - so legal decay is found only by a
+    # person re-reading the sources (see the capture header) and never by
+    # this schedule.
     - cron: "0 6 1 * *"
   workflow_dispatch:
 
@@ -48,6 +52,9 @@ jobs:
       - name: Spreadsheet build (CSV fallback path)
         run: python scripts/planilha.py --selftest
 
+      - name: End to end (payload -> sheets, calendar, JSON)
+        run: python scripts/recibos.py --selftest
+
       - name: Offline audit, and proof the audit can fail
         run: |
           python scripts/offline_audit.py --selftest
@@ -72,6 +79,7 @@ jobs:
       - name: The writer must work on BOTH paths, not just the fallback
         run: |
           python scripts/planilha.py --selftest
+          python scripts/recibos.py --selftest
           python scripts/sweep.py
 
   no-network:
@@ -106,5 +114,6 @@ jobs:
           PYTHONPATH=. python scripts/fatura.py --selftest
           PYTHONPATH=. python scripts/garantia.py --selftest
           PYTHONPATH=. python scripts/planilha.py --selftest
+          PYTHONPATH=. python scripts/recibos.py --selftest
           PYTHONPATH=. python scripts/sweep.py
           echo "All gates passed with the network layer disabled."
